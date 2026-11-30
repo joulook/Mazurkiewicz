@@ -125,7 +125,9 @@ theorem finite_sem (hb : M.Bounded) (hf : M.FinBranching) : M.sem.Finite :=
 
 /-- A bounded and finitely branching system has a sound, complete and optimal
 enumeration (Definition 7.1): a list without repetition of the graphs of its
-semantics. -/
+semantics. This is existence only, from finiteness; that the reference
+sequence of Proposition 7.2 is such a list is `mem_sem_iff_maximal` with
+`reference_existsUnique`. -/
 theorem exists_enumeration (hb : M.Bounded) (hf : M.FinBranching) :
     ∃ out : List (Graph C V T), out.Nodup ∧ ∀ G, G ∈ out ↔ G ∈ M.sem :=
   ⟨(finite_sem hb hf).toFinset.toList, Finset.nodup_toList _, fun G => by
