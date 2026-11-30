@@ -98,6 +98,7 @@ import Mazurkiewicz.Tla.Replay
 import Mazurkiewicz.Tla.Persist
 import Mazurkiewicz.Tla.States
 import Mazurkiewicz.Tla.LexNF
+import Mazurkiewicz.Tla.ExampleS1
 
 /-!
 # Axiom audit
@@ -1240,3 +1241,11 @@ import Mazurkiewicz.Tla.LexNF
 #print axioms Tla.TopRun.lex
 #print axioms Tla.lexNF_existsUnique
 #print axioms Tla.lexNF_order
+
+-- A worked system (`Tla/ExampleS1`)
+#print axioms Tla.S1.maximal_iff
+#print axioms Tla.S1.bounded
+#print axioms Tla.S1.finBranching
+#print axioms Tla.S1.mem_sem_iff
+#print axioms Tla.S1.gr_ne
+#print axioms Tla.S1.ins_example

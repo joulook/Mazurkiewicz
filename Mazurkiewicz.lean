@@ -203,6 +203,7 @@ import Mazurkiewicz.Tla.States
 import Mazurkiewicz.Tla.Search
 import Mazurkiewicz.Tla.Reference
 import Mazurkiewicz.Tla.LexNF
+import Mazurkiewicz.Tla.ExampleS1
 
 /-!
 # Mazurkiewicz
