@@ -94,6 +94,7 @@ import Mazurkiewicz.Pct.Free
 import Mazurkiewicz.Tla.LinExt
 import Mazurkiewicz.Tla.Append
 import Mazurkiewicz.Tla.AppendCons
+import Mazurkiewicz.Tla.Replay
 
 /-!
 # Axiom audit
@@ -1141,3 +1142,19 @@ import Mazurkiewicz.Tla.AppendCons
 #print axioms Tla.Graph.Valid.app
 #print axioms Tla.Graph.initial_valid
 #print axioms Tla.gr_valid
+
+-- Extension by a minimal event, replay, graphs of runs (`Tla/ListAux`, `Extend`, `Replay`)
+#print axioms Tla.getLast?_eq_of_not_before
+#print axioms Tla.filter_eq_takeWhile_ne
+#print axioms Tla.filter_eq_takeWhile_ne_append
+#print axioms Tla.Graph.restrict_last_of_rf
+#print axioms Tla.Graph.restrict_last_of_wr
+#print axioms Tla.Graph.isAct_restrict
+#print axioms Tla.Graph.restrict_newEv
+#print axioms Tla.Graph.restrict_app
+#print axioms Tla.Graph.IsLin.replay_prefix
+#print axioms Tla.Graph.Valid.replay
+#print axioms Tla.Graph.exists_listing
+#print axioms Tla.Graph.Wf.exists_isLin
+#print axioms Tla.Graph.Wf.cons_iff_run
+#print axioms Tla.Graph.complete_gr_iff

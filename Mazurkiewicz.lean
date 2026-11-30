@@ -192,6 +192,9 @@ import Mazurkiewicz.Tla.Graph
 import Mazurkiewicz.Tla.LinExt
 import Mazurkiewicz.Tla.Append
 import Mazurkiewicz.Tla.AppendCons
+import Mazurkiewicz.Tla.ListAux
+import Mazurkiewicz.Tla.Extend
+import Mazurkiewicz.Tla.Replay
 
 /-!
 # Mazurkiewicz
