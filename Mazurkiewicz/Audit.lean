@@ -96,6 +96,7 @@ import Mazurkiewicz.Tla.Append
 import Mazurkiewicz.Tla.AppendCons
 import Mazurkiewicz.Tla.Replay
 import Mazurkiewicz.Tla.Persist
+import Mazurkiewicz.Tla.States
 
 /-!
 # Axiom audit
@@ -1191,3 +1192,23 @@ import Mazurkiewicz.Tla.Persist
 #print axioms Tla.Graph.Wf.rf_eq_pred
 #print axioms Tla.Graph.Wf.pred_srcCo
 #print axioms Tla.Graph.Wf.coRel_of_pred_srcCo
+
+-- Insertion at a prefix (`Tla/Insert`)
+#print axioms Tla.Graph.kept_isDown
+#print axioms Tla.Graph.subset_kept
+#print axioms Tla.Graph.newEv_notMem_kept
+#print axioms Tla.Graph.ins_app
+#print axioms Tla.Graph.ins_isAct
+#print axioms Tla.Graph.ins_valid
+#print axioms Tla.Graph.insertion
+#print axioms Tla.Graph.InsSpec.unique
+#print axioms Tla.Graph.insertion_existsUnique
+
+-- Reachable states (`Tla/States`)
+#print axioms Tla.System.reachRaw_eq_reach
+#print axioms Tla.System.BoundedBy.exists_maximal
+#print axioms Tla.System.mem_reach_iff_final
+#print axioms Tla.System.mem_reach_iff_prefix
+#print axioms Tla.System.reachRaw_subset_iff
+#print axioms Tla.System.terminal_iff_final
+#print axioms Tla.System.deadlock_iff_final
