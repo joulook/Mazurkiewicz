@@ -91,6 +91,8 @@ import Mazurkiewicz.Pct.Static
 import Mazurkiewicz.Pct.Position
 import Mazurkiewicz.Pct.Program
 import Mazurkiewicz.Pct.Free
+import Mazurkiewicz.Tla.LinExt
+import Mazurkiewicz.Tla.Append
 
 /-!
 # Axiom audit
@@ -1115,3 +1117,16 @@ import Mazurkiewicz.Pct.Free
 #print axioms Pct.Directive.PGuarantees.exists_free_complete_mem
 #print axioms Pct.Prog.HasLen.mem_of_thr_last
 #print axioms Pct.Prog.HasLen.mem_of_thr_last_one
+
+-- Token systems and their execution graphs (`Tla/System`, `Graph`, `LinExt`, `Append`)
+#print axioms Tla.System.IsAct.unique
+#print axioms Tla.System.isSupport_univ
+#print axioms Tla.System.isSupport_of_ev
+#print axioms Tla.Swap.linExt
+#print axioms Tla.linExt_connected
+#print axioms Tla.Graph.Wf.idx_lt
+#print axioms Tla.Graph.Wf.newEv_notMem
+#print axioms Tla.Graph.Wf.app
+#print axioms Tla.Graph.final_app
+#print axioms Tla.gr_wf
+#print axioms Tla.gr_final

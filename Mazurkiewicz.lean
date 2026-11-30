@@ -187,6 +187,10 @@ import Mazurkiewicz.Must.Search
 import Mazurkiewicz.Jmt.NoSo
 import Mazurkiewicz.Jmt.Structure
 import Mazurkiewicz.Jmt.Lazy
+import Mazurkiewicz.Tla.System
+import Mazurkiewicz.Tla.Graph
+import Mazurkiewicz.Tla.LinExt
+import Mazurkiewicz.Tla.Append
 
 /-!
 # Mazurkiewicz
