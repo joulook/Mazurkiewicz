@@ -198,6 +198,7 @@ import Mazurkiewicz.Tla.Replay
 import Mazurkiewicz.Tla.Equiv
 import Mazurkiewicz.Tla.Restrict
 import Mazurkiewicz.Tla.Persist
+import Mazurkiewicz.Tla.LinState
 import Mazurkiewicz.Tla.Insert
 import Mazurkiewicz.Tla.States
 import Mazurkiewicz.Tla.Search

@@ -109,6 +109,28 @@ theorem finite_valid (hb : M.Bounded) (hf : M.FinBranching) :
     exact ⟨G.s0, hs, σ, hσ, hgr⟩
   exact (Set.Finite.biUnion hf.1 fun s₀ hs => (finite_runs hb hf hs).image _).subset hsub
 
+/-- Proposition 7.2, first claim: finitely many runs from the initial states. -/
+theorem finite_runs_init (hb : M.Bounded) (hf : M.FinBranching) :
+    {p : State C V × List (Action C V T) | p.1 ∈ M.init ∧ M.IsRun p.1 p.2}.Finite := by
+  have hsub : {p : State C V × List (Action C V T) | p.1 ∈ M.init ∧ M.IsRun p.1 p.2} ⊆
+      ⋃ s₀ ∈ M.init, (Prod.mk s₀) '' {σ : List (Action C V T) | M.IsRun s₀ σ} := by
+    rintro ⟨s₀, σ⟩ ⟨hs, hσ⟩
+    simp only [Set.mem_iUnion, Set.mem_image, Set.mem_ofPred_eq]
+    exact ⟨s₀, hs, σ, hσ, rfl⟩
+  exact (Set.Finite.biUnion hf.1 fun s₀ hs => (finite_runs hb hf hs).image _).subset hsub
+
+/-- A bounded and finitely branching system has finitely many complete graphs. -/
+theorem finite_sem (hb : M.Bounded) (hf : M.FinBranching) : M.sem.Finite :=
+  (finite_valid hb hf).subset fun _ hG => ⟨hG.1.1, hG.2⟩
+
+/-- A bounded and finitely branching system has a sound, complete and optimal
+enumeration (Definition 7.1): a list without repetition of the graphs of its
+semantics. -/
+theorem exists_enumeration (hb : M.Bounded) (hf : M.FinBranching) :
+    ∃ out : List (Graph C V T), out.Nodup ∧ ∀ G, G ∈ out ↔ G ∈ M.sem :=
+  ⟨(finite_sem hb hf).toFinset.toList, Finset.nodup_toList _, fun G => by
+    rw [Finset.mem_toList, Set.Finite.mem_toFinset]⟩
+
 /-- The graphs of the semantics are the graphs of the maximal runs from the
 initial states. -/
 theorem mem_sem_iff_maximal {G : Graph C V T} :

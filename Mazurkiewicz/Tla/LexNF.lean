@@ -18,9 +18,10 @@ consistent graph once.
 
 The second part gives the selector of the text: the last event of the least
 linear extension `lex G`, for the order of the events by token and index
-(`lexTop`, `isTop_lexTop`). `lex G` is defined as the least linear extension
-(the characterization of Lemma 7.4 (1)), not by the greedy construction of
-Definition 7.3; `IsLex.head` proves that its first event is the greedy choice.
+(`lexTop`, `isTop_lexTop`). `lex G` is defined as the least linear extension;
+`Wf.isLex_iff_greedy` proves that the least linear extension is the result of
+the greedy construction of Definition 7.3 (Lemma 7.4 (1)), and `IsLex.head`
+is its first step.
 Lemma 7.4 (2) is `IsLex.dropLast`, and the events of the
 unique run are appended in the order `lex G` (`lexNF_order`).
 
@@ -214,6 +215,34 @@ theorem lex_append_of_length_eq {α : Type*} {r : α → α → Prop} {u v : Lis
   | cons _ ih => exact List.Lex.cons (ih (by simpa using hl))
   | rel h => exact List.Lex.rel h
 
+/-- If the image of `u` is lexicographically before the image of `v` and they
+have the same length, they differ first at a position where the image of the
+element of `u` is smaller. -/
+theorem lex_map_split {α β : Type*} {f : α → β} {r : β → β → Prop} :
+    ∀ {u v : List α}, List.Lex r (u.map f) (v.map f) → u.length = v.length →
+      ∃ P₁ P₂ a b Q₁ Q₂, u = P₁ ++ a :: Q₁ ∧ v = P₂ ++ b :: Q₂ ∧
+        P₁.map f = P₂.map f ∧ r (f a) (f b) := by
+  intro u
+  induction u with
+  | nil =>
+    intro v h hl
+    cases v with
+    | nil =>
+      rw [List.map_nil] at h
+      cases h
+    | cons b v => simp at hl
+  | cons a u ih =>
+    intro v h hl
+    cases v with
+    | nil => simp at hl
+    | cons b v =>
+      rw [List.map_cons, List.map_cons, List.cons_lex_cons_iff] at h
+      rcases h with h | ⟨hab, h⟩
+      · exact ⟨[], [], a, b, u, v, rfl, rfl, rfl, h⟩
+      · obtain ⟨P₁, P₂, a', b', Q₁, Q₂, rfl, rfl, hP, hr⟩ := ih h (by simpa using hl)
+        exact ⟨a :: P₁, b :: P₂, a', b', Q₁, Q₂, rfl, rfl,
+          by rw [List.map_cons, List.map_cons, hab, hP], hr⟩
+
 section Lex
 
 variable [LinearOrder T]
@@ -332,6 +361,84 @@ theorem IsLex.head (hW : G.Wf) (h1 : Maz.Acyclic G.base) {e : TEv C V T}
     unfold KeyLt at hlt ⊢
     rw [List.map_cons, List.map_cons]
     exact List.Lex.cons hlt
+
+/-- Definition 7.3, the greedy construction: `L` is a linear extension in
+which every event has the least key among the remaining events that have no
+`hb`-predecessor among the remaining events. -/
+def Greedy (G : Graph C V T) (L : List (TEv C V T)) : Prop :=
+  G.IsLin L ∧ ∀ P e Q, L = P ++ e :: Q → ∀ e' ∈ G.E, e' ∉ P →
+    (∀ y ∈ G.E, y ∉ P → ¬ G.hb y e') → e.key ≤ e'.key
+
+/-- Lemma 7.4 (1), first direction: the least linear extension is greedy. -/
+theorem IsLex.greedy (hW : G.Wf) (h1 : Maz.Acyclic G.base) {L : List (TEv C V T)}
+    (h : G.IsLex L) : G.Greedy L := by
+  classical
+  refine ⟨h.1, ?_⟩
+  rintro P e Q rfl e' he' he'P hmin
+  by_contra hle
+  have hlt : e'.key < e.key := not_le.mp hle
+  have hb := (hW.isLin_iff_linExt_base h1).mp h.1
+  have he'L : e' ∈ e :: Q := by
+    rcases List.mem_append.mp ((hb.2.1 e').mpr he') with h' | h'
+    · exact absurd h' he'P
+    · exact h'
+  have hperm : (P ++ e :: Q).Perm (P ++ e' :: (e :: Q).erase e') :=
+    List.Perm.append_left P (List.perm_cons_erase he'L)
+  have hdisj : ∀ x ∈ e :: Q, x ∉ P := fun x hx hxP =>
+    (List.nodup_append.mp hb.1).2.2 x hxP x hx rfl
+  have hL'' : G.IsLin (P ++ e' :: (e :: Q).erase e') := by
+    refine (hW.isLin_iff_linExt_base h1).mpr
+      ⟨hperm.nodup_iff.mp hb.1, fun x => hperm.mem_iff.symm.trans (hb.2.1 x), ?_⟩
+    have hlin := hb.2.2
+    unfold LinExt at hlin ⊢
+    rw [List.pairwise_append] at hlin ⊢
+    obtain ⟨hP, hQ, hcross⟩ := hlin
+    refine ⟨hP, List.pairwise_cons.mpr
+      ⟨fun b hbR hbe => ?_, hQ.sublist List.erase_sublist⟩, fun a ha b hbm => ?_⟩
+    · have hbQ : b ∈ e :: Q := List.mem_of_mem_erase hbR
+      exact hmin b ((hb.2.1 b).mp (List.mem_append_right _ hbQ)) (hdisj b hbQ)
+        (Relation.TransGen.single hbe)
+    · apply hcross a ha b
+      rcases List.mem_cons.mp hbm with h' | hbR
+      · rw [h']
+        exact he'L
+      · exact List.mem_of_mem_erase hbR
+  apply h.2 _ hL''
+  unfold KeyLt
+  rw [List.map_append, List.map_append, List.map_cons, List.map_cons]
+  exact List.Lex.append_left _ (List.Lex.rel hlt) _
+
+/-- Lemma 7.4 (1), second direction: a greedy linear extension is the least. -/
+theorem Greedy.isLex (hW : G.Wf) {L : List (TEv C V T)} (h : G.Greedy L) : G.IsLex L := by
+  classical
+  refine ⟨h.1, fun L' hL' hlt => ?_⟩
+  have hlen : L'.length = L.length :=
+    List.Perm.length_eq ((List.perm_ext_iff_of_nodup hL'.1 h.1.1).mpr fun x =>
+      (hL'.2.1 x).trans (h.1.2.1 x).symm)
+  unfold KeyLt at hlt
+  obtain ⟨P₁, P₂, a, b, Q₁, Q₂, rfl, rfl, hP, hab⟩ := lex_map_split hlt hlen
+  have hPeq : P₁ = P₂ :=
+    hW.map_key_inj (fun x hx => (hL'.2.1 x).mp (List.mem_append_left _ hx))
+      (fun x hx => (h.1.2.1 x).mp (List.mem_append_left _ hx)) hP
+  subst hPeq
+  have haE : a ∈ G.E := (hL'.2.1 a).mp (by simp)
+  have haP : a ∉ P₁ := fun hm =>
+    (List.nodup_append.mp hL'.1).2.2 a hm a List.mem_cons_self rfl
+  have hmin : ∀ y ∈ G.E, y ∉ P₁ → ¬ G.hb y a := by
+    intro y _ hyP hya
+    have hbf := hL'.hb_before hya
+    rw [before_append_right_iff hyP haP] at hbf
+    have hidx := hbf.2.2
+    rw [List.idxOf_cons_self] at hidx
+    exact Nat.not_lt_zero _ hidx
+  exact absurd (h.2 P₁ b Q₂ rfl a haE haP hmin) (not_le.mpr hab)
+
+/-- Lemma 7.4 (1): the least linear extension is the greedy one. With
+`Wf.exists_isLex` and `IsLex.unique`, the greedy construction of Definition
+7.3 has exactly one result, and it is `lex G`. -/
+theorem Wf.isLex_iff_greedy (hW : G.Wf) (h1 : Maz.Acyclic G.base) {L : List (TEv C V T)} :
+    G.IsLex L ↔ G.Greedy L :=
+  ⟨fun h => h.greedy hW h1, fun h => h.isLex hW⟩
 
 /-- The selector of the text: the last event of the least linear extension. -/
 def lexTop (G : Graph C V T) : Option (TEv C V T) := G.lex.getLast?

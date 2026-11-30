@@ -290,6 +290,12 @@ theorem Built.valid {M : System C V T} {s : State C V} {G : Graph C V T}
   obtain ⟨σ, hσ, rfl⟩ := h.exists_run
   exact ⟨gr_valid hσ, gr_s0 s σ⟩
 
+/-- Corollary 5.3, last claim: a graph built by appends is a prefix of each of
+its appends. -/
+theorem Built.isPrefix_app {M : System C V T} {s : State C V} {G : Graph C V T}
+    (h : Built M s G) (a : Action C V T) : G.IsPrefix (G.app a) :=
+  h.valid.1.wf.isPrefix_app a
+
 /-- Corollary 5.3: every consistent graph is built from the initial graph by
 appends of actions at the final state. -/
 theorem Graph.Valid.built {M : System C V T} {G : Graph C V T} (hG : G.Valid M) :

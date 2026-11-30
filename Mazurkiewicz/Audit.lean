@@ -99,6 +99,7 @@ import Mazurkiewicz.Tla.Persist
 import Mazurkiewicz.Tla.States
 import Mazurkiewicz.Tla.LexNF
 import Mazurkiewicz.Tla.ExampleS1
+import Mazurkiewicz.Tla.LinState
 
 /-!
 # Axiom audit
@@ -1249,3 +1250,20 @@ import Mazurkiewicz.Tla.ExampleS1
 #print axioms Tla.S1.mem_sem_iff
 #print axioms Tla.S1.gr_ne
 #print axioms Tla.S1.ins_example
+
+-- The state along a linear extension; the greedy construction; further corollaries
+-- (`Tla/LinState`, `LexNF`, `Reference`, `Restrict`)
+#print axioms Tla.after_eq_srcVal
+#print axioms Tla.Graph.IsLin.filter_writers
+#print axioms Tla.Graph.IsLin.rf_eq_writerBefore
+#print axioms Tla.Graph.IsLin.pred_eq_writerBefore
+#print axioms Tla.Graph.IsLin.writerBefore_eq_last
+#print axioms Tla.Graph.IsLin.after_eq_final
+#print axioms Tla.lex_map_split
+#print axioms Tla.Graph.IsLex.greedy
+#print axioms Tla.Graph.Greedy.isLex
+#print axioms Tla.Graph.Wf.isLex_iff_greedy
+#print axioms Tla.System.finite_runs_init
+#print axioms Tla.System.finite_sem
+#print axioms Tla.System.exists_enumeration
+#print axioms Tla.Built.isPrefix_app

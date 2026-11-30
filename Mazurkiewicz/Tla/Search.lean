@@ -143,17 +143,20 @@ theorem visited_appStep {M : System C V T} {G : Graph C V T} (hG : G.Valid M) :
 
 open Classical in
 /-- The strategy of Proposition 7.10: the (App) steps of the token `next G`, and
-all (Ins) steps at a set of events other than the set of all events. -/
-inductive NStep (M : System C V T) (next : Graph C V T → T) :
+all (Ins) steps at a set of events other than the set of all events. The
+selector `next` is partial, as in the text: it needs a value only at the
+consistent graphs that are not complete. -/
+inductive NStep (M : System C V T) (next : Graph C V T → Option T) :
     Config C V T → Config C V T → Prop
   | app {G : Graph C V T} {L : List (TEv C V T)} {a : Action C V T} :
-      M.IsAct G.final a → a.tok = next G → NStep M next (G, L) (G.app a, L ++ [G.newEv a])
+      M.IsAct G.final a → next G = some a.tok →
+      NStep M next (G, L) (G.app a, L ++ [G.newEv a])
   | ins {G : Graph C V T} {L : List (TEv C V T)} {D : Finset (TEv C V T)} {a : Action C V T} :
       G.IsDown D → D ≠ G.E → M.IsAct (G.restrict D).final a →
       NStep M next (G, L)
         (G.ins D a (G.kept D a), L.filter (· ∈ G.kept D a) ++ [(G.restrict D).newEv a])
 
-theorem NStep.sStep {M : System C V T} {next : Graph C V T → T} {c c' : Config C V T}
+theorem NStep.sStep {M : System C V T} {next : Graph C V T → Option T} {c c' : Config C V T}
     (h : NStep M next c c') : SStep M c c' := by
   cases h with
   | app ha _ => exact SStep.app ha
@@ -163,8 +166,8 @@ open Classical in
 /-- The invariant of the proof of Proposition 7.10: from a reached graph that
 agrees with the target on a set that is prefix-closed in both, the target is
 reached. -/
-theorem nstep_reach_aux {M : System C V T} {next : Graph C V T → T}
-    (hnext : ∀ G, G.Valid M → ¬ G.Complete M → M.Eligible (next G) G.final)
+theorem nstep_reach_aux {M : System C V T} {next : Graph C V T → Option T}
+    (hnext : ∀ G, G.Valid M → ¬ G.Complete M → ∃ τ, next G = some τ ∧ M.Eligible τ G.final)
     {Tg : Graph C V T} (hT : Tg.Complete M) :
     ∀ (n : ℕ) (G : Graph C V T) (L : List (TEv C V T)) (D : Finset (TEv C V T)),
       ReflTransGen (NStep M next) (Graph.initial Tg.s0, []) (G, L) → G.IsDown D →
@@ -222,9 +225,10 @@ theorem nstep_reach_aux {M : System C V T} {next : Graph C V T → T}
       by_cases hDE : D = G.E
       · have hGfin : (G.restrict D).final = G.final := by rw [hDE, hGV.wf.restrict_self]
         have hnc : ¬ G.Complete M := fun hc => hc.2 e.tok ⟨e.act, rfl, hGfin ▸ hact⟩
-        obtain ⟨a', ha't, ha'⟩ := hnext G hGV hnc
+        obtain ⟨τ, hτ, a', ha't, ha'⟩ := hnext G hGV hnc
+        have hτ' : next G = some a'.tok := by rw [ha't]; exact hτ
         obtain ⟨h1, h2⟩ := hGV.wf.restrict_app_self a'
-        refine ⟨G.app a', L ++ [G.newEv a'], ReflTransGen.tail hR (NStep.app ha' ha't), ?_, ?_, ?_⟩
+        refine ⟨G.app a', L ++ [G.newEv a'], ReflTransGen.tail hR (NStep.app ha' hτ'), ?_, ?_, ?_⟩
         · rw [hDE]
           exact h2
         · rw [hDE, h1, hGV.wf.restrict_self]
@@ -261,8 +265,8 @@ theorem nstep_reach_aux {M : System C V T} {next : Graph C V T → T}
 /-- Proposition 7.10 (completeness with one appended token): the strategy of
 the (App) steps of `next` and of all (Ins) steps at a proper set of events
 visits every graph of the semantics. -/
-theorem visited_nstep {M : System C V T} {next : Graph C V T → T}
-    (hnext : ∀ G, G.Valid M → ¬ G.Complete M → M.Eligible (next G) G.final)
+theorem visited_nstep {M : System C V T} {next : Graph C V T → Option T}
+    (hnext : ∀ G, G.Valid M → ¬ G.Complete M → ∃ τ, next G = some τ ∧ M.Eligible τ G.final)
     {Tg : Graph C V T} (hT : Tg.Complete M) : Visited (NStep M next) Tg.s0 Tg := by
   classical
   have hD : (Graph.initial Tg.s0 : Graph C V T).IsDown ∅ :=
