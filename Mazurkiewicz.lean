@@ -195,6 +195,9 @@ import Mazurkiewicz.Tla.AppendCons
 import Mazurkiewicz.Tla.ListAux
 import Mazurkiewicz.Tla.Extend
 import Mazurkiewicz.Tla.Replay
+import Mazurkiewicz.Tla.Equiv
+import Mazurkiewicz.Tla.Restrict
+import Mazurkiewicz.Tla.Persist
 
 /-!
 # Mazurkiewicz

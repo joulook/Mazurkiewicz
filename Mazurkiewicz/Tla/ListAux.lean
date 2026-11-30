@@ -104,4 +104,30 @@ theorem filter_eq_takeWhile_ne_append {l : List α} (hl : l.Nodup) {e : α} (he 
           · exact Or.inr h
       simp [hpb, hbe, ih hl' he' hp']
 
+/-! ### The order of a concatenation -/
+
+/-- An element of the first part is before an element that is only in the
+second part. -/
+theorem before_append_of_mem_left {l₁ l₂ : List α} {x y : α} (hx : x ∈ l₁) (hy : y ∉ l₁)
+    (hy' : y ∈ l₂) : (l₁ ++ l₂).Before x y := by
+  refine ⟨List.mem_append_left _ hx, List.mem_append_right _ hy', ?_⟩
+  rw [List.idxOf_append_of_mem hx, List.idxOf_append_of_notMem hy]
+  have := List.idxOf_lt_length_of_mem hx
+  omega
+
+/-- On the elements of the first part, the order is the order of the first part. -/
+theorem before_append_left_iff {l₁ l₂ : List α} {x y : α} (hx : x ∈ l₁) (hy : y ∈ l₁) :
+    (l₁ ++ l₂).Before x y ↔ l₁.Before x y := by
+  unfold List.Before
+  rw [List.idxOf_append_of_mem hx, List.idxOf_append_of_mem hy]
+  simp [hx, hy]
+
+/-- On the elements outside the first part, the order is the order of the
+second part. -/
+theorem before_append_right_iff {l₁ l₂ : List α} {x y : α} (hx : x ∉ l₁) (hy : y ∉ l₁) :
+    (l₁ ++ l₂).Before x y ↔ l₂.Before x y := by
+  unfold List.Before
+  rw [List.idxOf_append_of_notMem hx, List.idxOf_append_of_notMem hy]
+  simp [hx, hy]
+
 end Tla

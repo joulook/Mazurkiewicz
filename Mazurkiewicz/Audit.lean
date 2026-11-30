@@ -95,6 +95,7 @@ import Mazurkiewicz.Tla.LinExt
 import Mazurkiewicz.Tla.Append
 import Mazurkiewicz.Tla.AppendCons
 import Mazurkiewicz.Tla.Replay
+import Mazurkiewicz.Tla.Persist
 
 /-!
 # Axiom audit
@@ -1158,3 +1159,35 @@ import Mazurkiewicz.Tla.Replay
 #print axioms Tla.Graph.Wf.exists_isLin
 #print axioms Tla.Graph.Wf.cons_iff_run
 #print axioms Tla.Graph.complete_gr_iff
+
+-- Graphs are classes of runs (`Tla/Equiv`)
+#print axioms Tla.pairwise_iff_before
+#print axioms Tla.Graph.Wf.not_base_of_indep
+#print axioms Tla.Graph.Wf.hb_of_not_indep
+#print axioms Tla.Graph.Wf.isLin_iff_linExt_base
+#print axioms Tla.Graph.Wf.isLin_iff_linExt
+#print axioms Tla.gr_isLin
+#print axioms Tla.isPrefix_gr_append
+#print axioms Tla.gr_eq_iff_lin
+#print axioms Tla.after_eq_of_gr_eq
+#print axioms Tla.SwapEq.run_gr
+#print axioms Tla.gr_eq_iff_swapEq
+#print axioms Tla.SwapEq.isRun
+
+-- Restrictions and prefixes; persistence, wake-up, written cells (`Tla/Restrict`, `Persist`)
+#print axioms Tla.Graph.IsDown.restrict_base
+#print axioms Tla.Graph.IsDown.restrict_hb
+#print axioms Tla.Graph.IsDown.restrict_isDown_iff
+#print axioms Tla.Graph.restrict_restrict
+#print axioms Tla.Graph.IsPrefix.trans
+#print axioms Tla.Graph.IsDown.restrict_wf
+#print axioms Tla.Graph.IsDown.exists_isLin
+#print axioms Tla.Graph.IsLin.restrict_isLin
+#print axioms Tla.Graph.Valid.restrict
+#print axioms Tla.Graph.Valid.built
+#print axioms Tla.Built.valid
+#print axioms Tla.Graph.persist
+#print axioms Tla.Graph.wake
+#print axioms Tla.Graph.Wf.rf_eq_pred
+#print axioms Tla.Graph.Wf.pred_srcCo
+#print axioms Tla.Graph.Wf.coRel_of_pred_srcCo
