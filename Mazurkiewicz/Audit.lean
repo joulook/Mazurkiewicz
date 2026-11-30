@@ -93,6 +93,7 @@ import Mazurkiewicz.Pct.Program
 import Mazurkiewicz.Pct.Free
 import Mazurkiewicz.Tla.LinExt
 import Mazurkiewicz.Tla.Append
+import Mazurkiewicz.Tla.AppendCons
 
 /-!
 # Axiom audit
@@ -1130,3 +1131,13 @@ import Mazurkiewicz.Tla.Append
 #print axioms Tla.Graph.final_app
 #print axioms Tla.gr_wf
 #print axioms Tla.gr_final
+
+-- An append keeps consistency; the graph of a run is consistent (`Tla/AppendCons`)
+#print axioms Tla.Graph.app_base
+#print axioms Tla.Graph.app_not_base_new
+#print axioms Tla.Graph.app_acyclic
+#print axioms Tla.Graph.Wf.isPrefix_app
+#print axioms Tla.Graph.Cons.app
+#print axioms Tla.Graph.Valid.app
+#print axioms Tla.Graph.initial_valid
+#print axioms Tla.gr_valid

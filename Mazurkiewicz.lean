@@ -191,6 +191,7 @@ import Mazurkiewicz.Tla.System
 import Mazurkiewicz.Tla.Graph
 import Mazurkiewicz.Tla.LinExt
 import Mazurkiewicz.Tla.Append
+import Mazurkiewicz.Tla.AppendCons
 
 /-!
 # Mazurkiewicz
