@@ -4,9 +4,9 @@ import Mazurkiewicz.Tla.States
 # Search steps
 
 `tla-popl`, Section 7.3: configurations, the search steps (App) and (Ins)
-(Definition 7.7), every visited graph is consistent and the (App) steps visit
-every consistent graph (Proposition 7.8), and completeness with one appended
-token (Proposition 7.9).
+(Definition 7.8), every visited graph is consistent and the (App) steps visit
+every consistent graph (Proposition 7.9), and completeness with one appended
+token (Proposition 7.10).
 
 A configuration is a pair of a graph and the list of its events in the order
 of addition. The text requires the graph to be consistent; here this is a
@@ -49,7 +49,7 @@ end Graph
 abbrev Config (C V T : Type*) := Graph C V T × List (TEv C V T)
 
 open Classical in
-/-- The search steps of Definition 7.7. -/
+/-- The search steps of Definition 7.8. -/
 inductive SStep (M : System C V T) : Config C V T → Config C V T → Prop
   /-- (App): append an action at the final state -/
   | app {G : Graph C V T} {L : List (TEv C V T)} {a : Action C V T} :
@@ -64,7 +64,7 @@ inductive SStep (M : System C V T) : Config C V T → Config C V T → Prop
 def Visited (S : Config C V T → Config C V T → Prop) (s : State C V) (G : Graph C V T) : Prop :=
   ∃ L, ReflTransGen S (Graph.initial s, []) (G, L)
 
-/-- Proposition 7.8, first claim: every configuration reached by search steps
+/-- Proposition 7.9, first claim: every configuration reached by search steps
 has a consistent graph with the given initial state, and its list lists the
 events of the graph once. -/
 theorem reach_valid {M : System C V T} {S : Config C V T → Config C V T → Prop}
@@ -126,7 +126,7 @@ theorem AppStep.sStep {M : System C V T} {c c' : Config C V T} (h : AppStep M c 
   cases h with
   | app ha => exact SStep.app ha
 
-/-- Proposition 7.8, second claim: the strategy of all (App) steps visits every
+/-- Proposition 7.9, second claim: the strategy of all (App) steps visits every
 consistent graph. -/
 theorem visited_appStep {M : System C V T} {G : Graph C V T} (hG : G.Valid M) :
     Visited (AppStep M) G.s0 G := by
@@ -139,10 +139,10 @@ theorem visited_appStep {M : System C V T} {G : Graph C V T} (hG : G.Valid M) :
       exact ⟨_, ReflTransGen.tail hL (AppStep.app ha)⟩
   exact key _ _ hG.built
 
-/-! ### Proposition 7.9 -/
+/-! ### Proposition 7.10 -/
 
 open Classical in
-/-- The strategy of Proposition 7.9: the (App) steps of the token `next G`, and
+/-- The strategy of Proposition 7.10: the (App) steps of the token `next G`, and
 all (Ins) steps at a set of events other than the set of all events. -/
 inductive NStep (M : System C V T) (next : Graph C V T → T) :
     Config C V T → Config C V T → Prop
@@ -160,7 +160,7 @@ theorem NStep.sStep {M : System C V T} {next : Graph C V T → T} {c c' : Config
   | ins hD _ ha => exact SStep.ins hD ha
 
 open Classical in
-/-- The invariant of the proof of Proposition 7.9: from a reached graph that
+/-- The invariant of the proof of Proposition 7.10: from a reached graph that
 agrees with the target on a set that is prefix-closed in both, the target is
 reached. -/
 theorem nstep_reach_aux {M : System C V T} {next : Graph C V T → T}
@@ -258,7 +258,7 @@ theorem nstep_reach_aux {M : System C V T} {next : Graph C V T → T}
     · rw [Finset.sdiff_insert, Finset.card_erase_of_mem he]
       omega
 
-/-- Proposition 7.9 (completeness with one appended token): the strategy of
+/-- Proposition 7.10 (completeness with one appended token): the strategy of
 the (App) steps of `next` and of all (Ins) steps at a proper set of events
 visits every graph of the semantics. -/
 theorem visited_nstep {M : System C V T} {next : Graph C V T → T}
