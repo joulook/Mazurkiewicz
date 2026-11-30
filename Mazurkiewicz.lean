@@ -200,6 +200,9 @@ import Mazurkiewicz.Tla.Restrict
 import Mazurkiewicz.Tla.Persist
 import Mazurkiewicz.Tla.Insert
 import Mazurkiewicz.Tla.States
+import Mazurkiewicz.Tla.Search
+import Mazurkiewicz.Tla.Reference
+import Mazurkiewicz.Tla.LexNF
 
 /-!
 # Mazurkiewicz

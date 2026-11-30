@@ -97,6 +97,7 @@ import Mazurkiewicz.Tla.AppendCons
 import Mazurkiewicz.Tla.Replay
 import Mazurkiewicz.Tla.Persist
 import Mazurkiewicz.Tla.States
+import Mazurkiewicz.Tla.LexNF
 
 /-!
 # Axiom audit
@@ -1212,3 +1213,30 @@ import Mazurkiewicz.Tla.States
 #print axioms Tla.System.reachRaw_subset_iff
 #print axioms Tla.System.terminal_iff_final
 #print axioms Tla.System.deadlock_iff_final
+
+-- Search steps; the reference enumeration; the exploration without repetition
+-- (`Tla/Search`, `Reference`, `LexNF`)
+#print axioms Tla.Graph.Wf.ins_univ
+#print axioms Tla.reach_valid
+#print axioms Tla.visited_appStep
+#print axioms Tla.nstep_reach_aux
+#print axioms Tla.visited_nstep
+#print axioms Tla.System.IsRun.eq_of_tok
+#print axioms Tla.System.finite_runs
+#print axioms Tla.System.finite_valid
+#print axioms Tla.System.mem_sem_iff_maximal
+#print axioms Tla.System.reference_existsUnique
+#print axioms Tla.topRun_exists
+#print axioms Tla.topRun_unique
+#print axioms Tla.topRun_existsUnique
+#print axioms Tla.topRun_reach_iff
+#print axioms Tla.topRun_finite
+#print axioms Tla.topRun_sem
+#print axioms Tla.Graph.Wf.exists_isLex
+#print axioms Tla.Graph.IsLex.unique
+#print axioms Tla.Graph.IsLex.head
+#print axioms Tla.Graph.IsLex.dropLast
+#print axioms Tla.isTop_lexTop
+#print axioms Tla.TopRun.lex
+#print axioms Tla.lexNF_existsUnique
+#print axioms Tla.lexNF_order
