@@ -187,6 +187,24 @@ import Mazurkiewicz.Must.Search
 import Mazurkiewicz.Jmt.NoSo
 import Mazurkiewicz.Jmt.Structure
 import Mazurkiewicz.Jmt.Lazy
+import Mazurkiewicz.Tla.System
+import Mazurkiewicz.Tla.Graph
+import Mazurkiewicz.Tla.LinExt
+import Mazurkiewicz.Tla.Append
+import Mazurkiewicz.Tla.AppendCons
+import Mazurkiewicz.Tla.ListAux
+import Mazurkiewicz.Tla.Extend
+import Mazurkiewicz.Tla.Replay
+import Mazurkiewicz.Tla.Equiv
+import Mazurkiewicz.Tla.Restrict
+import Mazurkiewicz.Tla.Persist
+import Mazurkiewicz.Tla.LinState
+import Mazurkiewicz.Tla.Insert
+import Mazurkiewicz.Tla.States
+import Mazurkiewicz.Tla.Search
+import Mazurkiewicz.Tla.Reference
+import Mazurkiewicz.Tla.LexNF
+import Mazurkiewicz.Tla.ExampleS1
 
 /-!
 # Mazurkiewicz
