@@ -205,6 +205,8 @@ import Mazurkiewicz.Tla.Search
 import Mazurkiewicz.Tla.Reference
 import Mazurkiewicz.Tla.LexNF
 import Mazurkiewicz.Tla.ExampleS1
+import Mazurkiewicz.Tla.Enum
+import Mazurkiewicz.Tla.Suite
 
 /-!
 # Mazurkiewicz
