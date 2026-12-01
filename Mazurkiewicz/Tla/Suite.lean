@@ -7,22 +7,23 @@ import Mathlib.Data.Fin.VecNotation
 A *rule* gives a token by the list of the cells it reads and a function of
 the values read. `ofRules` makes a token system from rules; footprint
 soundness holds by construction, because the function is applied to the
-state with every other cell set to a default value. The read map of a token
-is then the same at every state.
+state with every other cell set to a default value. For each token, the
+domain of every read map is then the fixed list of cells of its rule; the
+values recorded vary with the state.
 
 For cells `Fin k`, natural values and tokens `Fin m`, the enumeration of
 `Tla/Enum.lean` is evaluated by the kernel on models of the suite of
 `tla-popl`, Appendix A. For each model, `…_sem` states the number of graphs of
-its semantics (`SemCard`) and `…_valid` the number of its consistent graphs
-(`ValidCard`); the bound on the length of the runs is established by the same
-evaluation (`fbounded`). The order of the tokens is the order of their
+its semantics (`SemCard`); for ten of them, `…_valid` states the number of
+consistent graphs (`ValidCard`). The bound on the length of the runs is
+established by the same evaluation (`fbounded`). The order of the tokens is the order of their
 indices.
 
 Models: `S₁`, `S₁b`, `S₂`, `S₃`, `S₄`, `S₄b`, `S₅`, `S₆`, `S₇`, `S₈ʷ(3)`,
 `S₈ʳ(2)`, `S₉`, `S₁₀`, `S₁₁`, `S₁₂`, `S₁₃`, `S₁₄`, `S₁₅`, `S₁₆`, the system of
 Example 7.13, and two-phase commit with three resource managers. Not here:
-`S₁₇` and `S₁₈`, whose read maps depend on the state (a rule has one list of
-read cells), the flagged variants `S₂f`, `S₃f`, and the families `S₈` for a
+`S₁₇` and `S₁₈`, in which the cells that a token reads depend on the state (a
+rule has one list of read cells), the flagged variants `S₂f`, `S₃f`, and the families `S₈` for a
 general number of tokens.
 -/
 
