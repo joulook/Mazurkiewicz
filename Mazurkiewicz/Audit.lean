@@ -100,6 +100,8 @@ import Mazurkiewicz.Tla.States
 import Mazurkiewicz.Tla.LexNF
 import Mazurkiewicz.Tla.ExampleS1
 import Mazurkiewicz.Tla.LinState
+import Mazurkiewicz.Tla.Enum
+import Mazurkiewicz.Tla.Suite
 
 /-!
 # Axiom audit
@@ -1267,3 +1269,53 @@ import Mazurkiewicz.Tla.LinState
 #print axioms Tla.System.finite_sem
 #print axioms Tla.System.exists_enumeration
 #print axioms Tla.Built.isPrefix_app
+#print axioms Tla.keyTop_eq_some_iff
+#print axioms Tla.isTop_keyTop
+#print axioms Tla.Graph.top_app_iff
+#print axioms Tla.indepB_iff
+#print axioms Tla.TopsOf.app
+#print axioms Tla.keyTop_app_iff
+#print axioms Tla.TopRun.snoc_inv
+#print axioms Tla.TopRun.prefix
+#print axioms Tla.actOf_eq_some_iff
+#print axioms Tla.acts_isEmpty_iff
+#print axioms Tla.mem_nodes_iff
+#print axioms Tla.nodes_nodup
+#print axioms Tla.boundedBy_of_boundedC
+#print axioms Tla.mem_enumC_iff
+#print axioms Tla.enumC_spec
+#print axioms Tla.sem_card
+#print axioms Tla.valid_card
+#print axioms Tla.fsys_semCard
+#print axioms Tla.fsys_validCard
+#print axioms Tla.S1r_sem
+#print axioms Tla.S1r_valid
+#print axioms Tla.S4r_sem
+#print axioms Tla.S5r_sem
+#print axioms Tla.S6r_sem
+#print axioms Tla.S8w3r_sem
+#print axioms Tla.S8w3r_valid
+#print axioms Tla.S9r_sem
+#print axioms Tla.S13r_sem
+#print axioms Tla.S13r_valid
+#print axioms Tla.forkr_sem
+#print axioms Tla.forkr_valid
+#print axioms Tla.S14r_sem
+#print axioms Tla.S14r_valid
+#print axioms Tla.TP3r_sem
+#print axioms Tla.TP3r_valid
+#print axioms Tla.S2r_sem
+#print axioms Tla.S3r_sem
+#print axioms Tla.S4br_sem
+#print axioms Tla.S7r_sem
+#print axioms Tla.S8r2r_sem
+#print axioms Tla.S10r_sem
+#print axioms Tla.S11r_sem
+#print axioms Tla.S12r_sem
+#print axioms Tla.S15r_sem
+#print axioms Tla.S16r_sem
+#print axioms Tla.S1br_sem
+#print axioms Tla.S4r_valid
+#print axioms Tla.S5r_valid
+#print axioms Tla.S6r_valid
+#print axioms Tla.S9r_valid
