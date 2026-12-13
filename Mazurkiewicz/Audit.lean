@@ -23,6 +23,8 @@ import Mazurkiewicz.Induction.MP.P2PExample
 import Mazurkiewicz.Induction.MP.P2PAsynExample
 import Mazurkiewicz.Induction.MP.CheckInstance
 import Mazurkiewicz.Induction.Forest
+import Mazurkiewicz.Induction.ForestExt
+import Mazurkiewicz.Induction.ForestNest
 import Mazurkiewicz.Condpor.Chain
 import Mazurkiewicz.Condpor.GetNextEx
 import Mazurkiewicz.Condpor.StackEx
@@ -1339,3 +1341,19 @@ import Mazurkiewicz.Tla.Suite
 #print axioms Trust.forest_cover
 #print axioms Trust.safe_iff_forest_cofinal
 #print axioms Trust.safe_iff_forest_uniform
+
+-- Induction: the bounded forest for extensible models (`Induction/ForestExt`)
+#print axioms Trust.extClosedIn_sc_iff
+#print axioms Trust.exists_full_extension_of_extensible
+#print axioms Trust.forest_cover_of_extensible
+#print axioms Trust.safe_iff_forest_cofinal_of_extensible
+#print axioms Trust.safe_iff_forest_uniform_of_extensible
+
+-- Induction: nesting of the trees for closed budgets (`Induction/ForestNest`)
+#print axioms Trust.Program.closedBudget_iff
+#print axioms Trust.Program.mem_avail_trunc_iff
+#print axioms Trust.Program.IsNext.of_trunc
+#print axioms Trust.StepL.of_trunc
+#print axioms Trust.Reach.of_trunc
+#print axioms Trust.Program.trunc_trunc
+#print axioms Trust.Reach.trunc_mono
