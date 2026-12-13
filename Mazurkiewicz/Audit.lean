@@ -22,6 +22,7 @@ import Mazurkiewicz.Induction.MP.PingPongExample
 import Mazurkiewicz.Induction.MP.P2PExample
 import Mazurkiewicz.Induction.MP.P2PAsynExample
 import Mazurkiewicz.Induction.MP.CheckInstance
+import Mazurkiewicz.Induction.Forest
 import Mazurkiewicz.Condpor.Chain
 import Mazurkiewicz.Condpor.GetNextEx
 import Mazurkiewicz.Condpor.StackEx
@@ -1319,3 +1320,22 @@ import Mazurkiewicz.Tla.Suite
 #print axioms Tla.S5r_valid
 #print axioms Tla.S6r_valid
 #print axioms Tla.S9r_valid
+
+-- Induction: the bounded forest (`Induction/Forest`)
+#print axioms Trust.Graph.cnt_le_card
+#print axioms Trust.Program.Exec.cnt_of_not_mem
+#print axioms Trust.isLeaf_of_full
+#print axioms Trust.Reach.trunc_sound
+#print axioms Trust.forest_complete
+#print axioms Trust.Safe.reach_trunc
+#print axioms Trust.safe_of_forest_leaf
+#print axioms Trust.safe_iff_forest
+#print axioms Trust.safe_iff_forest_leaf
+#print axioms Trust.IsForestInvariant.forest_subset
+#print axioms Trust.IsForestInvariant.safe
+#print axioms Trust.Safe.isForestInvariant
+#print axioms Trust.safe_iff_exists_forestInvariant
+#print axioms Trust.safe_of_forestInvariant_supported
+#print axioms Trust.forest_cover
+#print axioms Trust.safe_iff_forest_cofinal
+#print axioms Trust.safe_iff_forest_uniform
