@@ -45,6 +45,7 @@ import Mazurkiewicz.Induction.ToggleExample
 import Mazurkiewicz.Induction.Forest
 import Mazurkiewicz.Induction.ForestExt
 import Mazurkiewicz.Induction.ForestNest
+import Mazurkiewicz.Induction.ForestEx
 import Mazurkiewicz.Induction.MP.Defs
 import Mazurkiewicz.Induction.MP.Steps
 import Mazurkiewicz.Induction.MP.StepsModel
