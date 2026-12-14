@@ -88,6 +88,7 @@ import Mazurkiewicz.Jmt.Stage
 import Mazurkiewicz.Jmt.Structure
 import Mazurkiewicz.Jmt.Lazy
 import Mazurkiewicz.Jmt.LazyExplore
+import Mazurkiewicz.Jmt.Reduced
 import Mazurkiewicz.Pct.Static
 import Mazurkiewicz.Pct.Position
 import Mazurkiewicz.Pct.Program
@@ -1133,4 +1134,8 @@ import Mazurkiewicz.Pct.Free
 #print axioms Jmt.lreach_iff_step
 #print axioms Jmt.lreach_unique
 #print axioms Jmt.candTripleSet_finite
+
+-- Validity does not depend on the synchronization order component (`Jmt/Reduced`)
+#print axioms Jmt.Valid'.of_eqButSo
+#print axioms Jmt.valid_iff_of_eqButSo
 #print axioms Jmt.lparentLin_isParent

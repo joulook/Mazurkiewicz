@@ -188,6 +188,7 @@ import Mazurkiewicz.Jmt.NoSo
 import Mazurkiewicz.Jmt.Structure
 import Mazurkiewicz.Jmt.Lazy
 import Mazurkiewicz.Jmt.LazyExplore
+import Mazurkiewicz.Jmt.Reduced
 
 /-!
 # Mazurkiewicz
