@@ -25,6 +25,7 @@ import Mazurkiewicz.Induction.MP.CheckInstance
 import Mazurkiewicz.Induction.Forest
 import Mazurkiewicz.Induction.ForestExt
 import Mazurkiewicz.Induction.ForestNest
+import Mazurkiewicz.Induction.ForestEx
 import Mazurkiewicz.Condpor.Chain
 import Mazurkiewicz.Condpor.GetNextEx
 import Mazurkiewicz.Condpor.StackEx
@@ -1357,3 +1358,18 @@ import Mazurkiewicz.Tla.Suite
 #print axioms Trust.Reach.of_trunc
 #print axioms Trust.Program.trunc_trunc
 #print axioms Trust.Reach.trunc_mono
+
+-- Induction: starvation under thread first, and two examples (`Induction/ForestEx`)
+#print axioms Trust.mem_addMax_self
+#print axioms Trust.StepL.order_subset
+#print axioms Trust.Program.IsNext.tid_eq_of_least
+#print axioms Trust.Reach.tid_eq_of_least_runs_forever
+#print axioms Trust.first_event_not_covered
+#print axioms Trust.not_safe_and_tree_not_bad
+#print axioms Trust.exists_forest_bad_leaf
+#print axioms Trust.Examples.unfairEx_not_safe_and_tree_not_bad
+#print axioms Trust.Examples.unfairEx_not_safe_err_and_tree_not_bad
+#print axioms Trust.Examples.wwEver_step_ne_read
+#print axioms Trust.Examples.wwEver21_inv
+#print axioms Trust.Examples.wwEver_not_nested
+#print axioms Trust.Examples.wwEver_bud11_not_closed
