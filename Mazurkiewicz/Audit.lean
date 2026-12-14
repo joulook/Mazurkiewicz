@@ -22,6 +22,10 @@ import Mazurkiewicz.Induction.MP.PingPongExample
 import Mazurkiewicz.Induction.MP.P2PExample
 import Mazurkiewicz.Induction.MP.P2PAsynExample
 import Mazurkiewicz.Induction.MP.CheckInstance
+import Mazurkiewicz.Induction.Forest
+import Mazurkiewicz.Induction.ForestExt
+import Mazurkiewicz.Induction.ForestNest
+import Mazurkiewicz.Induction.ForestEx
 import Mazurkiewicz.Condpor.Chain
 import Mazurkiewicz.Condpor.GetNextEx
 import Mazurkiewicz.Condpor.StackEx
@@ -93,6 +97,17 @@ import Mazurkiewicz.Pct.Static
 import Mazurkiewicz.Pct.Position
 import Mazurkiewicz.Pct.Program
 import Mazurkiewicz.Pct.Free
+import Mazurkiewicz.Tla.LinExt
+import Mazurkiewicz.Tla.Append
+import Mazurkiewicz.Tla.AppendCons
+import Mazurkiewicz.Tla.Replay
+import Mazurkiewicz.Tla.Persist
+import Mazurkiewicz.Tla.States
+import Mazurkiewicz.Tla.LexNF
+import Mazurkiewicz.Tla.ExampleS1
+import Mazurkiewicz.Tla.LinState
+import Mazurkiewicz.Tla.Enum
+import Mazurkiewicz.Tla.Suite
 
 /-!
 # Axiom audit
@@ -1139,3 +1154,245 @@ import Mazurkiewicz.Pct.Free
 #print axioms Jmt.Valid'.of_eqButSo
 #print axioms Jmt.valid_iff_of_eqButSo
 #print axioms Jmt.lparentLin_isParent
+-- Token systems and their execution graphs (`Tla/System`, `Graph`, `LinExt`, `Append`)
+#print axioms Tla.System.IsAct.unique
+#print axioms Tla.System.isSupport_univ
+#print axioms Tla.System.isSupport_of_ev
+#print axioms Tla.Swap.linExt
+#print axioms Tla.linExt_connected
+#print axioms Tla.Graph.Wf.idx_lt
+#print axioms Tla.Graph.Wf.newEv_notMem
+#print axioms Tla.Graph.Wf.app
+#print axioms Tla.Graph.final_app
+#print axioms Tla.gr_wf
+#print axioms Tla.gr_final
+
+-- An append keeps consistency; the graph of a run is consistent (`Tla/AppendCons`)
+#print axioms Tla.Graph.app_base
+#print axioms Tla.Graph.app_not_base_new
+#print axioms Tla.Graph.app_acyclic
+#print axioms Tla.Graph.Wf.isPrefix_app
+#print axioms Tla.Graph.Cons.app
+#print axioms Tla.Graph.Valid.app
+#print axioms Tla.Graph.initial_valid
+#print axioms Tla.gr_valid
+
+-- Extension by a minimal event, replay, graphs of runs (`Tla/ListAux`, `Extend`, `Replay`)
+#print axioms Tla.getLast?_eq_of_not_before
+#print axioms Tla.filter_eq_takeWhile_ne
+#print axioms Tla.filter_eq_takeWhile_ne_append
+#print axioms Tla.Graph.restrict_last_of_rf
+#print axioms Tla.Graph.restrict_last_of_wr
+#print axioms Tla.Graph.isAct_restrict
+#print axioms Tla.Graph.restrict_newEv
+#print axioms Tla.Graph.restrict_app
+#print axioms Tla.Graph.IsLin.replay_prefix
+#print axioms Tla.Graph.Valid.replay
+#print axioms Tla.Graph.exists_listing
+#print axioms Tla.Graph.Wf.exists_isLin
+#print axioms Tla.Graph.Wf.cons_iff_run
+#print axioms Tla.Graph.complete_gr_iff
+
+-- Graphs are classes of runs (`Tla/Equiv`)
+#print axioms Tla.pairwise_iff_before
+#print axioms Tla.Graph.Wf.not_base_of_indep
+#print axioms Tla.Graph.Wf.hb_of_not_indep
+#print axioms Tla.Graph.Wf.isLin_iff_linExt_base
+#print axioms Tla.Graph.Wf.isLin_iff_linExt
+#print axioms Tla.gr_isLin
+#print axioms Tla.isPrefix_gr_append
+#print axioms Tla.gr_eq_iff_lin
+#print axioms Tla.after_eq_of_gr_eq
+#print axioms Tla.SwapEq.run_gr
+#print axioms Tla.gr_eq_iff_swapEq
+#print axioms Tla.SwapEq.isRun
+
+-- Restrictions and prefixes; persistence, wake-up, written cells (`Tla/Restrict`, `Persist`)
+#print axioms Tla.Graph.IsDown.restrict_base
+#print axioms Tla.Graph.IsDown.restrict_hb
+#print axioms Tla.Graph.IsDown.restrict_isDown_iff
+#print axioms Tla.Graph.restrict_restrict
+#print axioms Tla.Graph.IsPrefix.trans
+#print axioms Tla.Graph.IsDown.restrict_wf
+#print axioms Tla.Graph.IsDown.exists_isLin
+#print axioms Tla.Graph.IsLin.restrict_isLin
+#print axioms Tla.Graph.Valid.restrict
+#print axioms Tla.Graph.Valid.built
+#print axioms Tla.Built.valid
+#print axioms Tla.Graph.persist
+#print axioms Tla.Graph.wake
+#print axioms Tla.Graph.Wf.rf_eq_pred
+#print axioms Tla.Graph.Wf.pred_srcCo
+#print axioms Tla.Graph.Wf.coRel_of_pred_srcCo
+
+-- Insertion at a prefix (`Tla/Insert`)
+#print axioms Tla.Graph.kept_isDown
+#print axioms Tla.Graph.subset_kept
+#print axioms Tla.Graph.newEv_notMem_kept
+#print axioms Tla.Graph.ins_app
+#print axioms Tla.Graph.ins_isAct
+#print axioms Tla.Graph.ins_valid
+#print axioms Tla.Graph.insertion
+#print axioms Tla.Graph.InsSpec.unique
+#print axioms Tla.Graph.insertion_existsUnique
+
+-- Reachable states (`Tla/States`)
+#print axioms Tla.System.reachRaw_eq_reach
+#print axioms Tla.System.BoundedBy.exists_maximal
+#print axioms Tla.System.mem_reach_iff_final
+#print axioms Tla.System.mem_reach_iff_prefix
+#print axioms Tla.System.reachRaw_subset_iff
+#print axioms Tla.System.terminal_iff_final
+#print axioms Tla.System.deadlock_iff_final
+
+-- Search steps; the reference enumeration; the exploration without repetition
+-- (`Tla/Search`, `Reference`, `LexNF`)
+#print axioms Tla.Graph.Wf.ins_univ
+#print axioms Tla.reach_valid
+#print axioms Tla.visited_appStep
+#print axioms Tla.nstep_reach_aux
+#print axioms Tla.visited_nstep
+#print axioms Tla.System.IsRun.eq_of_tok
+#print axioms Tla.System.finite_runs
+#print axioms Tla.System.finite_valid
+#print axioms Tla.System.mem_sem_iff_maximal
+#print axioms Tla.System.reference_existsUnique
+#print axioms Tla.topRun_exists
+#print axioms Tla.topRun_unique
+#print axioms Tla.topRun_existsUnique
+#print axioms Tla.topRun_reach_iff
+#print axioms Tla.topRun_finite
+#print axioms Tla.topRun_sem
+#print axioms Tla.Graph.Wf.exists_isLex
+#print axioms Tla.Graph.IsLex.unique
+#print axioms Tla.Graph.IsLex.head
+#print axioms Tla.Graph.IsLex.dropLast
+#print axioms Tla.isTop_lexTop
+#print axioms Tla.TopRun.lex
+#print axioms Tla.lexNF_existsUnique
+#print axioms Tla.lexNF_order
+
+-- A worked system (`Tla/ExampleS1`)
+#print axioms Tla.S1.maximal_iff
+#print axioms Tla.S1.bounded
+#print axioms Tla.S1.finBranching
+#print axioms Tla.S1.mem_sem_iff
+#print axioms Tla.S1.gr_ne
+#print axioms Tla.S1.ins_example
+
+-- The state along a linear extension; the greedy construction; further corollaries
+-- (`Tla/LinState`, `LexNF`, `Reference`, `Restrict`)
+#print axioms Tla.after_eq_srcVal
+#print axioms Tla.Graph.IsLin.filter_writers
+#print axioms Tla.Graph.IsLin.rf_eq_writerBefore
+#print axioms Tla.Graph.IsLin.pred_eq_writerBefore
+#print axioms Tla.Graph.IsLin.writerBefore_eq_last
+#print axioms Tla.Graph.IsLin.after_eq_final
+#print axioms Tla.lex_map_split
+#print axioms Tla.Graph.IsLex.greedy
+#print axioms Tla.Graph.Greedy.isLex
+#print axioms Tla.Graph.Wf.isLex_iff_greedy
+#print axioms Tla.System.finite_runs_init
+#print axioms Tla.System.finite_sem
+#print axioms Tla.System.exists_enumeration
+#print axioms Tla.Built.isPrefix_app
+#print axioms Tla.keyTop_eq_some_iff
+#print axioms Tla.isTop_keyTop
+#print axioms Tla.Graph.top_app_iff
+#print axioms Tla.indepB_iff
+#print axioms Tla.TopsOf.app
+#print axioms Tla.keyTop_app_iff
+#print axioms Tla.TopRun.snoc_inv
+#print axioms Tla.TopRun.prefix
+#print axioms Tla.actOf_eq_some_iff
+#print axioms Tla.acts_isEmpty_iff
+#print axioms Tla.mem_nodes_iff
+#print axioms Tla.nodes_nodup
+#print axioms Tla.boundedBy_of_boundedC
+#print axioms Tla.mem_enumC_iff
+#print axioms Tla.enumC_spec
+#print axioms Tla.sem_card
+#print axioms Tla.valid_card
+#print axioms Tla.fsys_semCard
+#print axioms Tla.fsys_validCard
+#print axioms Tla.S1r_sem
+#print axioms Tla.S1r_valid
+#print axioms Tla.S4r_sem
+#print axioms Tla.S5r_sem
+#print axioms Tla.S6r_sem
+#print axioms Tla.S8w3r_sem
+#print axioms Tla.S8w3r_valid
+#print axioms Tla.S9r_sem
+#print axioms Tla.S13r_sem
+#print axioms Tla.S13r_valid
+#print axioms Tla.forkr_sem
+#print axioms Tla.forkr_valid
+#print axioms Tla.S14r_sem
+#print axioms Tla.S14r_valid
+#print axioms Tla.TP3r_sem
+#print axioms Tla.TP3r_valid
+#print axioms Tla.S2r_sem
+#print axioms Tla.S3r_sem
+#print axioms Tla.S4br_sem
+#print axioms Tla.S7r_sem
+#print axioms Tla.S8r2r_sem
+#print axioms Tla.S10r_sem
+#print axioms Tla.S11r_sem
+#print axioms Tla.S12r_sem
+#print axioms Tla.S15r_sem
+#print axioms Tla.S16r_sem
+#print axioms Tla.S1br_sem
+#print axioms Tla.S4r_valid
+#print axioms Tla.S5r_valid
+#print axioms Tla.S6r_valid
+#print axioms Tla.S9r_valid
+
+-- Induction: the bounded forest (`Induction/Forest`)
+#print axioms Trust.Graph.cnt_le_card
+#print axioms Trust.Program.Exec.cnt_of_not_mem
+#print axioms Trust.isLeaf_of_full
+#print axioms Trust.Reach.trunc_sound
+#print axioms Trust.forest_complete
+#print axioms Trust.Safe.reach_trunc
+#print axioms Trust.safe_of_forest_leaf
+#print axioms Trust.safe_iff_forest
+#print axioms Trust.safe_iff_forest_leaf
+#print axioms Trust.IsForestInvariant.forest_subset
+#print axioms Trust.IsForestInvariant.safe
+#print axioms Trust.Safe.isForestInvariant
+#print axioms Trust.safe_iff_exists_forestInvariant
+#print axioms Trust.safe_of_forestInvariant_supported
+#print axioms Trust.forest_cover
+#print axioms Trust.safe_iff_forest_cofinal
+#print axioms Trust.safe_iff_forest_uniform
+
+-- Induction: the bounded forest for extensible models (`Induction/ForestExt`)
+#print axioms Trust.extClosedIn_sc_iff
+#print axioms Trust.exists_full_extension_of_extensible
+#print axioms Trust.forest_cover_of_extensible
+#print axioms Trust.safe_iff_forest_cofinal_of_extensible
+#print axioms Trust.safe_iff_forest_uniform_of_extensible
+
+-- Induction: nesting of the trees for closed budgets (`Induction/ForestNest`)
+#print axioms Trust.Program.closedBudget_iff
+#print axioms Trust.Program.mem_avail_trunc_iff
+#print axioms Trust.Program.IsNext.of_trunc
+#print axioms Trust.StepL.of_trunc
+#print axioms Trust.Reach.of_trunc
+#print axioms Trust.Program.trunc_trunc
+#print axioms Trust.Reach.trunc_mono
+
+-- Induction: starvation under thread first, and two examples (`Induction/ForestEx`)
+#print axioms Trust.mem_addMax_self
+#print axioms Trust.StepL.order_subset
+#print axioms Trust.Program.IsNext.tid_eq_of_least
+#print axioms Trust.Reach.tid_eq_of_least_runs_forever
+#print axioms Trust.first_event_not_covered
+#print axioms Trust.not_safe_and_tree_not_bad
+#print axioms Trust.exists_forest_bad_leaf
+#print axioms Trust.Examples.unfairEx_not_safe_and_tree_not_bad
+#print axioms Trust.Examples.unfairEx_not_safe_err_and_tree_not_bad
+#print axioms Trust.Examples.wwEver_step_ne_read
+#print axioms Trust.Examples.wwEver21_inv
+#print axioms Trust.Examples.wwEver_not_nested
+#print axioms Trust.Examples.wwEver_bud11_not_closed

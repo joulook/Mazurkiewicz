@@ -42,6 +42,10 @@ import Mazurkiewicz.Induction.Bars
 import Mazurkiewicz.Induction.CutBar
 import Mazurkiewicz.Induction.BarCheck
 import Mazurkiewicz.Induction.ToggleExample
+import Mazurkiewicz.Induction.Forest
+import Mazurkiewicz.Induction.ForestExt
+import Mazurkiewicz.Induction.ForestNest
+import Mazurkiewicz.Induction.ForestEx
 import Mazurkiewicz.Induction.MP.Defs
 import Mazurkiewicz.Induction.MP.Steps
 import Mazurkiewicz.Induction.MP.StepsModel
@@ -189,6 +193,26 @@ import Mazurkiewicz.Jmt.Structure
 import Mazurkiewicz.Jmt.Lazy
 import Mazurkiewicz.Jmt.LazyExplore
 import Mazurkiewicz.Jmt.Reduced
+import Mazurkiewicz.Tla.System
+import Mazurkiewicz.Tla.Graph
+import Mazurkiewicz.Tla.LinExt
+import Mazurkiewicz.Tla.Append
+import Mazurkiewicz.Tla.AppendCons
+import Mazurkiewicz.Tla.ListAux
+import Mazurkiewicz.Tla.Extend
+import Mazurkiewicz.Tla.Replay
+import Mazurkiewicz.Tla.Equiv
+import Mazurkiewicz.Tla.Restrict
+import Mazurkiewicz.Tla.Persist
+import Mazurkiewicz.Tla.LinState
+import Mazurkiewicz.Tla.Insert
+import Mazurkiewicz.Tla.States
+import Mazurkiewicz.Tla.Search
+import Mazurkiewicz.Tla.Reference
+import Mazurkiewicz.Tla.LexNF
+import Mazurkiewicz.Tla.ExampleS1
+import Mazurkiewicz.Tla.Enum
+import Mazurkiewicz.Tla.Suite
 
 /-!
 # Mazurkiewicz
