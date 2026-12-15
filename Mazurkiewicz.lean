@@ -191,6 +191,8 @@ import Mazurkiewicz.Must.Search
 import Mazurkiewicz.Jmt.NoSo
 import Mazurkiewicz.Jmt.Structure
 import Mazurkiewicz.Jmt.Lazy
+import Mazurkiewicz.Jmt.LazyExplore
+import Mazurkiewicz.Jmt.Reduced
 import Mazurkiewicz.Tla.System
 import Mazurkiewicz.Tla.Graph
 import Mazurkiewicz.Tla.LinExt
