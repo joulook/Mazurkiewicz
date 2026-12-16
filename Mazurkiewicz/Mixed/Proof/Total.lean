@@ -26,6 +26,54 @@ variable {Q : Type} [DecidableEq Q] [Membership Val Q]
 variable {M : ModelX Q} {P : Program Q} {tie : Tie Q} {next : Graph Q → Option (Ev Q)}
   {pend : Graph Q → Ev Q → Prop} {J : Config Q → Prop}
 
+/-- The end of Case 2 (Must's `case2_exists` after the loop): from the end `cL` of the loop,
+where `next` is `p₀` and the loop invariant holds, the revisit of `r₀` by `p₀` gives the result of
+the call and its specification. -/
+theorem case2_specN (hS : SchedSel M P pend next) (hT : TieQ9E M tie) {c₀ : Config Q}
+    {Gt : Graph Q} {r₀ p₀ : Ev Q} (hx : CtxN M P next J c₀ Gt r₀ p₀) {S : List (Config Q)}
+    {cL : Config Q} {AL : List (Ev Q)} {XL : Graph Q}
+    (hloop : GetNextN M tie P next (.loop (prefixExt c₀.G Gt p₀) p₀ c₀ []) S cL)
+    (hpath : StepSeqN M tie next c₀ S cL)
+    (hkeep : ∀ d ∈ S, c₀.order ++ [r₀] <+: d.order ∧ c₀.G.IsPrefixOf d.G)
+    (hnL : next cL.G = some p₀) (hIL : LoopInvN M tie P J c₀ Gt r₀ p₀ cL AL XL) :
+    ∃ S' c', GetNextN M tie P next (.call c₀ Gt) S' c' ∧ CallSpecN M tie P next c₀ Gt r₀ S' c' ∧
+      S' = S ++ [c'] ∧
+      ((r₀.IsRecv ∧ c' = (cL.add p₀ none none none).revisitCfgS r₀ p₀) ∨
+        ∃ x wp, r₀.IsRead ∧ p₀.IsWriteOf x ∧ c' = (cL.add p₀ none none none).revisitCfgW r₀ p₀ wp ∧
+          PosAgree ((keptG (cL.add p₀ none none none) r₀ p₀).co x) p₀ wp
+            ((Gt.co x).filter (fun z => decide (z ∈ insert p₀
+              (keptG (cL.add p₀ none none none) r₀ p₀).events)))) := by
+  have hd := hx.dom
+  have hnot := hx.not_test
+  have hsp := hx.revTarget_sPfx
+  have hr₀n : r₀ ∈ (revTarget c₀.G Gt p₀ r₀).events := hx.mem_revTarget.mpr (Or.inl rfl)
+  -- the revisit of line 23
+  rcases hx.kind with ⟨hrf, hR, -, -⟩ | ⟨hmrf, y, -, hy⟩
+  · refine ⟨S ++ [(cL.add p₀ none none none).revisitCfgS r₀ p₀], _,
+      .case2S hd.next hnot hR hrf hloop, ?_, rfl, Or.inl ⟨hR, rfl⟩⟩
+    have hG := hIL.revisit_graphS hS hT hx hnL hrf
+    have hord := hIL.revisit_order hS hT hx hnL
+    refine ⟨hpath.append (.single (hIL.stepX_revisitS hS hT hx hnL hrf)), hG ▸ hx.revTarget_pfx,
+      hG ▸ hsp, hG ▸ hr₀n, hord, fun d hd' => ?_⟩
+    rcases List.mem_append.mp hd' with h | h
+    · exact hkeep d h
+    · rw [List.mem_singleton] at h
+      subst h
+      exact ⟨hord, hG ▸ hsp.1.pre⟩
+  · have hRd : r₀.IsRead := ((hx.gt_wf.mrf_mem _ _ hmrf).2.choose_spec.1).isRead
+    obtain ⟨wp, hpa⟩ := hIL.exists_posAgree hS hT hx hnL hRd hy
+    refine ⟨S ++ [(cL.add p₀ none none none).revisitCfgW r₀ p₀ wp], _,
+      .case2W hd.next hnot hRd hmrf hy hloop hpa, ?_, rfl, Or.inr ⟨_, wp, hRd, hy, rfl, hpa⟩⟩
+    have hG := hIL.revisit_graphW hS hT hx hnL hmrf hy hpa
+    have hord := hIL.revisit_orderW hS hT hx hnL wp
+    refine ⟨hpath.append (.single (hIL.stepX_revisitW hS hT hx hnL hmrf hy hpa)),
+      hG ▸ hx.revTarget_pfx, hG ▸ hsp, hG ▸ hr₀n, hord, fun d hd' => ?_⟩
+    rcases List.mem_append.mp hd' with h | h
+    · exact hkeep d h
+    · rw [List.mem_singleton] at h
+      subst h
+      exact ⟨hord, hG ▸ hsp.1.pre⟩
+
 /-- The first deferral of a revisit, of `r₀` itself, gives a consistent target: `r₀` is not a
 write. -/
 theorem CtxN.first_defer (hS : SchedSel M P pend next) (hT : TieQ9E M tie) {c₀ : Config Q}
@@ -96,34 +144,8 @@ theorem case2_existsN (hS : SchedSel M P pend next) (hJ : JPres M tie P next J)
     · exact hs₁.keep d h
     · obtain ⟨h1, h2⟩ := hk₂ d h
       exact ⟨hs₁.ord.trans h1, hs₁.spfx.1.pre.trans h2⟩
-  have hsp := hx.revTarget_sPfx
-  have hr₀n : r₀ ∈ (revTarget c₀.G Gt p₀ r₀).events := hx.mem_revTarget.mpr (Or.inl rfl)
-  -- the revisit of line 23
-  rcases hx.kind with ⟨hrf, hR, -, -⟩ | ⟨hmrf, y, -, hy⟩
-  · refine ⟨S₁ ++ S₂ ++ [(cL.add p₀ none none none).revisitCfgS r₀ p₀], _,
-      .case2S hd.next hnot hR hrf hloop, ?_⟩
-    have hG := hIL.revisit_graphS hS hT hx hnL hrf
-    have hord := hIL.revisit_order hS hT hx hnL
-    refine ⟨hpath.append (.single (hIL.stepX_revisitS hS hT hx hnL hrf)), hG ▸ hx.revTarget_pfx,
-      hG ▸ hsp, hG ▸ hr₀n, hord, fun d hd' => ?_⟩
-    rcases List.mem_append.mp hd' with h | h
-    · exact hkeep d h
-    · rw [List.mem_singleton] at h
-      subst h
-      exact ⟨hord, hG ▸ hsp.1.pre⟩
-  · have hRd : r₀.IsRead := ((hx.gt_wf.mrf_mem _ _ hmrf).2.choose_spec.1).isRead
-    obtain ⟨wp, hpa⟩ := hIL.exists_posAgree hS hT hx hnL hRd hy
-    refine ⟨S₁ ++ S₂ ++ [(cL.add p₀ none none none).revisitCfgW r₀ p₀ wp], _,
-      .case2W hd.next hnot hRd hmrf hy hloop hpa, ?_⟩
-    have hG := hIL.revisit_graphW hS hT hx hnL hmrf hy hpa
-    have hord := hIL.revisit_orderW hS hT hx hnL wp
-    refine ⟨hpath.append (.single (hIL.stepX_revisitW hS hT hx hnL hmrf hy hpa)),
-      hG ▸ hx.revTarget_pfx, hG ▸ hsp, hG ▸ hr₀n, hord, fun d hd' => ?_⟩
-    rcases List.mem_append.mp hd' with h | h
-    · exact hkeep d h
-    · rw [List.mem_singleton] at h
-      subst h
-      exact ⟨hord, hG ▸ hsp.1.pre⟩
+  obtain ⟨S', c', h1, h2, -⟩ := case2_specN hS hT hx hloop hpath hkeep hnL hIL
+  exact ⟨S', c', h1, h2⟩
 
 /-- **`getNext_existsX`** (Must's `getNext_exists`, Lemma A.16 ⟨1⟩1): on its domain `GetNext`
 has a result, and it meets `CallSpec`. -/
@@ -144,7 +166,8 @@ theorem getNext_existsN (hS : SchedSel M P pend next) (hJ : JPres M tie P next J
   intro c Gt e hk hm hd
   by_cases hc1 : (∀ s, Gt.rf e = some (.snd s) → s ∈ c.G.events) ∧
       ∀ w, Gt.mrf e = some (.w w) → w ∈ c.G.events
-  · exact case1_existsX hS hd hc1.1 hc1.2
+  · obtain ⟨S, c', h1, h2, -⟩ := case1_existsX hS hd hc1.1 hc1.2
+    exact ⟨S, c', h1, h2⟩
   · obtain ⟨p₀, hsrc, hnm⟩ : ∃ p₀, (Gt.rf e = some (.snd p₀) ∨ Gt.mrf e = some (.w p₀)) ∧
         p₀ ∉ c.G.events := by
       by_contra hne

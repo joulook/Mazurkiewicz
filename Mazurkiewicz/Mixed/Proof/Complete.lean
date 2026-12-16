@@ -258,7 +258,8 @@ theorem case1_existsX (hS : SchedSel M P pend next) {c : Config Q} {Gt : Graph Q
     (hd : CallDomN M P next J c Gt e)
     (hsrc : ∀ s, Gt.rf e = some (.snd s) → s ∈ c.G.events)
     (hmsrc : ∀ w, Gt.mrf e = some (.w w) → w ∈ c.G.events) :
-    ∃ S c', GetNextN M tie P next (.call c Gt) S c' ∧ CallSpecN M tie P next c Gt e S c' := by
+    ∃ S c', GetNextN M tie P next (.call c Gt) S c' ∧ CallSpecN M tie P next c Gt e S c' ∧
+      S = [c'] ∧ StepNRN M next c c' ∧ Pfx M P c'.G Gt := by
   obtain ⟨c', hs, hord, hG, hp'⟩ := next_prefix_case1X hS hd.pfx hd.next hd.mem hsrc hmsrc
   have he' : e ∈ c'.G.events := by
     rw [hG, restrict_events]
@@ -269,7 +270,7 @@ theorem case1_existsX (hS : SchedSel M P pend next) {c : Config Q} {Gt : Graph Q
   have hpc : Pfx M P c.G c'.G := Pfx.of_between hd.pfx hp' hsub
   have heG : e ∉ c.G.events := hd.inv.wf.not_mem_of_idx_eq_cnt (hS.nextEv_of_next hd.next).2
   refine ⟨[c'], c', .case1 hs hp', ⟨.single hs.stepN, hp', ⟨hpc, fun h => heG (h ▸ he')⟩, he',
-    hord ▸ List.prefix_refl _, fun d hd' => ?_⟩⟩
+    hord ▸ List.prefix_refl _, fun d hd' => ?_⟩, rfl, hs, hp'⟩
   rw [List.mem_singleton] at hd'
   subst hd'
   exact ⟨hord ▸ List.prefix_refl _, hpc.pre⟩

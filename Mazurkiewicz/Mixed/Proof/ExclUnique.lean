@@ -6,13 +6,13 @@ import Mazurkiewicz.Mixed.Proof.ExclLock
 
 * `StepSeqE.stepSeqN`, `ReachE.exists_stepSeqN`: the exclusive search is the generic search for
   the scheduler `nextE`.
-* `optimalityE_ext`, `ReachE.eq_of_abs_eq_ext` (`optimalityX`, `ReachX.eq_of_abs_eq`;
-  `Condpor.Rmw.path_unique`): two runs that end in the same graph are equal, with `ExtensibleE`
-  as a hypothesis. They are `optimalityN` for `nextE` and the invariant `GoodE`, with the
-  deferral targets consistent by `deferConsE`.
+* `optimalityE`, `ReachE.eq_of_abs_eq` (`optimalityX`, `ReachX.eq_of_abs_eq`;
+  `Condpor.Rmw.path_unique`): two runs that end in the same graph are equal. They are
+  `optimalityN` for `nextE` and the invariant `GoodE`; no extensibility hypothesis is used (the
+  deferral targets are consistent by `getNext_forced_of_path`).
 * `lockSysX_complete`, `lockSysX_eq_of_abs_eq`, `lockSysX_blocked_of_fruitless`: the instances for
   lock programs under `scX` (`Condpor.lockSys_complete`, `lockSys_eq_of_abs_eq`,
-  `lockSys_blocked_of_fruitless`); `scX` satisfies `ExtensibleE` and `ExclExtensibleE`.
+  `lockSys_blocked_of_fruitless`).
 -/
 
 set_option linter.unusedSectionVars false
@@ -42,24 +42,21 @@ theorem ReachE.exists_stepSeqN {c : Config Q} (h : ReachE M tie P c) :
 theorem goodE_init (M : ModelX Q) (tie : Tie Q) : GoodE P (Config.init : Config Q) :=
   ReachE.pairOrd_pendOrd (M := M) (tie := tie) (ReflTransGen.refl)
 
-/-- `optimalityE` with the write clauses as a hypothesis: two step sequences from the initial
-configuration that end in the same graph are equal. -/
-theorem optimalityE_ext (hT : TieQ9E M tie) {n : ℕ} (hb : P.Bounded n) (hM : ExtensibleE P M)
+/-- **Optimality** (`optimalityX`, `Condpor.Rmw.path_unique`): two step sequences from the initial
+configuration that end in the same graph are equal. No extensibility hypothesis is needed. -/
+theorem optimalityE (hT : TieQ9E M tie) {n : ℕ} (hb : P.Bounded n)
     {S₁ S₂ : List (Config Q)} {c₁ c₂ : Config Q}
     (h₁ : StepSeqE M tie P Config.init S₁ c₁) (h₂ : StepSeqE M tie P Config.init S₂ c₂)
     (hG : c₁.G = c₂.G) : S₁ = S₂ ∧ c₁ = c₂ :=
-  optimalityN schedSel_nextE jPresE (deferConsE hT hM) hT hb (goodE_init M tie)
-    h₁.stepSeqN h₂.stepSeqN hG
+  optimalityN schedSel_nextE jPresE hT hb (goodE_init M tie) h₁.stepSeqN h₂.stepSeqN hG
 
-/-- `ReachE.eq_of_abs_eq` with the write clauses as a hypothesis: reachable configurations with
-the same graph are equal. -/
-theorem ReachE.eq_of_abs_eq_ext (hT : TieQ9E M tie) {n : ℕ} (hb : P.Bounded n)
-    (hM : ExtensibleE P M) {c₁ c₂ : Config Q} (h₁ : ReachE M tie P c₁) (h₂ : ReachE M tie P c₂)
-    (hG : c₁.G = c₂.G) : c₁ = c₂ := by
+/-- Reachable configurations with the same graph are equal (`ReachX.eq_of_abs_eq`). -/
+theorem ReachE.eq_of_abs_eq (hT : TieQ9E M tie) {n : ℕ} (hb : P.Bounded n)
+    {c₁ c₂ : Config Q} (h₁ : ReachE M tie P c₁) (h₂ : ReachE M tie P c₂) (hG : c₁.G = c₂.G) :
+    c₁ = c₂ := by
   obtain ⟨S₁, hS₁⟩ := h₁.exists_stepSeqN
   obtain ⟨S₂, hS₂⟩ := h₂.exists_stepSeqN
-  exact (optimalityN schedSel_nextE jPresE (deferConsE hT hM) hT hb
-    (goodE_init M tie) hS₁ hS₂ hG).2
+  exact (optimalityN schedSel_nextE jPresE hT hb (goodE_init M tie) hS₁ hS₂ hG).2
 
 /-! ### Lock programs -/
 
@@ -83,7 +80,7 @@ theorem lockSysX_eq_of_abs_eq (hT : TieQ9E (scX (lockSysX threads hnd code init 
     (h₁ : ReachE (scX (lockSysX threads hnd code init n)) tie (lockSysX threads hnd code init n) c₁)
     (h₂ : ReachE (scX (lockSysX threads hnd code init n)) tie (lockSysX threads hnd code init n) c₂)
     (hG : c₁.G = c₂.G) : c₁ = c₂ :=
-  ReachE.eq_of_abs_eq_ext hT (lockSysX_bounded threads hnd code init n) (scX_extensible _) h₁ h₂ hG
+  ReachE.eq_of_abs_eq hT (lockSysX_bounded threads hnd code init n) h₁ h₂ hG
 
 /-- A fruitless reached configuration of a lock program is blocked
 (`Condpor.lockSys_blocked_of_fruitless`). -/
@@ -100,8 +97,8 @@ end Locks
 
 end Mixed.Pf
 
-#print axioms Mixed.Pf.optimalityE_ext
-#print axioms Mixed.Pf.ReachE.eq_of_abs_eq_ext
+#print axioms Mixed.Pf.optimalityE
+#print axioms Mixed.Pf.ReachE.eq_of_abs_eq
 #print axioms Mixed.Pf.lockSysX_complete
 #print axioms Mixed.Pf.lockSysX_eq_of_abs_eq
 #print axioms Mixed.Pf.lockSysX_blocked_of_fruitless

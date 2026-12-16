@@ -154,8 +154,10 @@ open Mixed.Pf
 #print axioms blocked_of_fruitlessE
 #print axioms collision_of_blockedE
 #print axioms collision_of_blocked_scX
-#print axioms optimalityE_ext
-#print axioms ReachE.eq_of_abs_eq_ext
+#print axioms optimalityE
+#print axioms ReachE.eq_of_abs_eq
+#print axioms getNext_forced_of_path
+#print axioms loop_path
 #print axioms lockSysX_complete
 #print axioms lockSysX_eq_of_abs_eq
 #print axioms lockSysX_blocked_of_fruitless

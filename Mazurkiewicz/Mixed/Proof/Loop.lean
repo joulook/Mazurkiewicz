@@ -544,13 +544,13 @@ theorem eq_of_brk (hS : SchedSel M P pend next) (hT : TieQ9E M tie)
   · exact hI.sub x hxA
 
 /-- Must's `defer_facts`. -/
-theorem defer_facts (hS : SchedSel M P pend next) (hD : DeferCons M tie P next J)
+theorem defer_factsS (hS : SchedSel M P pend next)
     (hT : TieQ9E M tie) (hx : CtxN M P next J c₀ Gt r₀ p₀)
     (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) {e : Ev Q} (hn : next c.G = some e)
     (hnt : ¬ LoopTest M P (prefixExt c₀.G Gt p₀) p₀ c.G e) :
     e ∉ (prefixExt c₀.G Gt p₀).events ∧ e ≠ p₀ ∧ e ∉ A ∧
-      ∃ Y, maxCompletion tie P (prefixExt c₀.G Gt p₀) (A ++ [e]) = some Y ∧ Pfx M P X Y ∧
-        e ∈ Y.events := by
+      ∃ Y, maxCompletion tie P (prefixExt c₀.G Gt p₀) (A ++ [e]) = some Y ∧ P.Exec Y ∧
+        X.IsPrefixOf Y ∧ e ∈ Y.events := by
   have heGp : e ∉ (prefixExt c₀.G Gt p₀).events :=
     fun h => hnt (hI.test_of hS hT hx hn (Or.inl h))
   have hes : e ≠ p₀ := fun h => hnt (hI.test_of hS hT hx hn (Or.inr h))
@@ -562,11 +562,21 @@ theorem defer_facts (hS : SchedSel M P pend next) (hD : DeferCons M tie P next J
     exacts [heGp h, heA h]
   have hav := availM_stable hI.pfx (hS.avail _ _ hn) heX
   obtain ⟨Y, hY, hs⟩ := maxCompletion_snocN hT hx.gp_right.wf hI.mc hI.pfx.cons' hav
-  have hYc : M.cons Y := hD hx hI hn heGp hes (maxCompletion_replay hY)
   obtain ⟨-, hYE, hXY⟩ := hs.pre hT hI.pfx.wf' hI.pfx.exec'
-  refine ⟨heGp, hes, heA, Y, hY, Pfx.of_isPrefixOf hYc hYE hXY, ?_⟩
+  refine ⟨heGp, hes, heA, Y, hY, hYE, hXY, ?_⟩
   obtain ⟨-, src, msrc, out, -, rfl⟩ := hs
   exact Finset.mem_insert_self _ _
+
+theorem defer_facts (hS : SchedSel M P pend next) (hD : DeferCons M tie P next J)
+    (hT : TieQ9E M tie) (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) {e : Ev Q} (hn : next c.G = some e)
+    (hnt : ¬ LoopTest M P (prefixExt c₀.G Gt p₀) p₀ c.G e) :
+    e ∉ (prefixExt c₀.G Gt p₀).events ∧ e ≠ p₀ ∧ e ∉ A ∧
+      ∃ Y, maxCompletion tie P (prefixExt c₀.G Gt p₀) (A ++ [e]) = some Y ∧ Pfx M P X Y ∧
+        e ∈ Y.events := by
+  obtain ⟨heGp, hes, heA, Y, hY, hYE, hXY, heY⟩ := hI.defer_factsS hS hT hx hn hnt
+  exact ⟨heGp, hes, heA, Y, hY,
+    Pfx.of_isPrefixOf (hD hx hI hn heGp hes (maxCompletion_replay hY)) hYE hXY, heY⟩
 
 end LoopInvN
 
