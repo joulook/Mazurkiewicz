@@ -4,9 +4,8 @@ import Mazurkiewicz.Mixed.Proof.Break
 # Mixed: totality of `GetNext`, completeness
 
 Mirrors `Must/CompleteM.lean` (`getNext_exists`, `prodSeq_exists`, `productionSequence_reaches`,
-`completeM`, `reported_iff_sem`). Moved here from `Complete.lean` (statements unchanged), since
-Case 2 of `getNext_existsX` uses `Loop.lean` and `Break.lean`. `optimalityX` and
-`ReachX.eq_of_abs_eq` moved on to `Forcing.lean` (statements unchanged), where they are proved.
+`completeM`, `reported_iff_sem`). Case 2 of `getNext_existsX` uses `Loop.lean` and
+`Break.lean`. `optimalityX` and `ReachX.eq_of_abs_eq` are proved in `Forcing.lean`.
 
 `getNext_existsX` is proved by induction on `⟨N − |G_s.E|, |G_t.Pr|⟩` (`producers_lt`): Case 1 by
 `case1_existsX`; Case 2 by the first deferral of `r₀` (the call on `X₁ = G_p + r₀`, smaller

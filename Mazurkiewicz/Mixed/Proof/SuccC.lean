@@ -15,6 +15,12 @@ Must's `stepM` / `mem_stepM_iff` / `stepM_spec` (`Must/ExploreC.lean`, `Must/Alg
   insertion order, then `⊥`; memory sources: `init`, then `co`; outcomes increasing; write
   positions: `init`, then `co`; revisitees in insertion order). `succC T P`: filter by
   `BranchStepC`, map by `applyC`.
+* `NrAddB`, `BranchStepB`, `succB`: the same over a consistency test, a tie and a scheduler;
+  `NrAddC`, `BranchStepC`, `succC` are their instances for `Model.sc`.
+* `revCondB_iff`, `revGuardB_iff`, `nrAddB_iff`, `branchStepB_iff`, `mem_branchesN`,
+  `succB_spec_inv`: the same correspondence for every `ModelX` with a scheduler, a consistency test
+  deciding its consistency and a tie agreeing with the proof-level tie on supported, `co`-located
+  graphs; the `Model.sc` statements are their instances.
 * `succC_spec`: `SuccSpec Model.sc (tieOf Model.sc T) P (succC T P)`.
 * `exploreXC T P fuel := exploreX (succC T P) fuel` (executable); **`exploreXC_spec`**.
 -/
@@ -118,10 +124,13 @@ theorem Config.Good.add {c : Config Q} (h : c.Good) (e : Ev Q) src msrc out :
     (c.add e src msrc out).Good :=
   ⟨h.lists.add e src msrc out, h.supp.add e src msrc out, h.coLoc.add e src msrc out⟩
 
-theorem revCondC_iff (T : Sel Q) {H : Config Q} (hH : H.Good) (d e : Ev Q) :
-    RevCondC (tieC T) H d e ↔ RevCond (tieOf Model.sc T) H d e := by
-  have htie : tieC T (H.ctx d e) d = tieOf Model.sc T (H.ctx d e) d :=
-    tieC_eq T ((hH.supp.restrict _).restrict _) ((hH.coLoc.restrict _).remove _) d
+/-- `RevCondC` with a tie `tieB` decides `RevCond` with a tie `tie` that agrees with `tieB` on
+supported, `co`-located graphs (the contexts of the condition are such graphs). -/
+theorem revCondB_iff {tieB tie : Tie Q}
+    (htie : ∀ X : Graph Q, X.Supp → X.CoLoc → ∀ e, tieB X e = tie X e) {H : Config Q}
+    (hH : H.Good) (d e : Ev Q) : RevCondC tieB H d e ↔ RevCond tie H d e := by
+  have htie : tieB (H.ctx d e) d = tie (H.ctx d e) d :=
+    htie _ ((hH.supp.restrict _).restrict _) ((hH.coLoc.restrict _).remove _) d
   unfold RevCondC RevCond
   rw [ctxC_eq hH.lists, prevC_eq hH.lists, htie]
   split_ifs
@@ -137,6 +146,10 @@ theorem revCondC_iff (T : Sel Q) {H : Config Q} (hH : H.Good) (d e : Ev Q) :
     simp [(Ev.isWriteOf_iff.mp hx).2]
   · exact Iff.rfl
 
+theorem revCondC_iff (T : Sel Q) {H : Config Q} (hH : H.Good) (d e : Ev Q) :
+    RevCondC (tieC T) H d e ↔ RevCond (tieOf Model.sc T) H d e :=
+  revCondB_iff (fun _ hS hC e => tieC_eq T hS hC e) hH d e
+
 /-- `RevGuard` with bounded quantifiers and the computable `porfB`, `delC`. -/
 def RevGuardC (tie : Tie Q) (H : Config Q) (r e : Ev Q) : Prop :=
   r ∈ H.G.events ∧ ((r.IsRecv ∧ e.Matches r) ∨ ∃ x ∈ r.lab.loc?.toList, r.IsReadOf x ∧ e.IsWriteOf x) ∧
@@ -145,8 +158,10 @@ def RevGuardC (tie : Tie Q) (H : Config Q) (r e : Ev Q) : Prop :=
 instance (tie : Tie Q) (H : Config Q) (r e : Ev Q) : Decidable (RevGuardC tie H r e) := by
   unfold RevGuardC; infer_instance
 
-theorem revGuardC_iff (T : Sel Q) {H : Config Q} (hH : H.Good) (r e : Ev Q) :
-    RevGuardC (tieC T) H r e ↔ RevGuard (tieOf Model.sc T) H r e := by
+/-- `RevGuardC` with `tieB` decides `RevGuard` with `tie` (as `revCondB_iff`). -/
+theorem revGuardB_iff {tieB tie : Tie Q}
+    (htie : ∀ X : Graph Q, X.Supp → X.CoLoc → ∀ e, tieB X e = tie X e) {H : Config Q}
+    (hH : H.Good) (r e : Ev Q) : RevGuardC tieB H r e ↔ RevGuard tie H r e := by
   have hp : H.porfB r e = false ↔ ¬ H.G.porf r e := by
     rw [← porfB_iff hH.lists, Bool.not_eq_true]
   have ht : ((r.IsRecv ∧ e.Matches r) ∨ ∃ x ∈ r.lab.loc?.toList, r.IsReadOf x ∧ e.IsWriteOf x) ↔
@@ -155,34 +170,51 @@ theorem revGuardC_iff (T : Sel Q) {H : Config Q} (hH : H.Good) (r e : Ev Q) :
     simp [(Ev.isReadOf_iff.mp h.1).2]
   unfold RevGuardC
   rw [ht, hp, delC_eq hH.lists]
-  simp only [revCondC_iff T hH]
+  simp only [revCondB_iff htie hH]
   constructor
   · rintro ⟨h1, h2, h3, h4, h5⟩; exact ⟨h1, h2, h3, h4, h5⟩
   · rintro ⟨h1, h2, h3, h4, h5⟩; exact ⟨h1, h2, h3, h4, h5⟩
 
+theorem revGuardC_iff (T : Sel Q) {H : Config Q} (hH : H.Good) (r e : Ev Q) :
+    RevGuardC (tieC T) H r e ↔ RevGuard (tieOf Model.sc T) H r e :=
+  revGuardB_iff (fun _ hS hC e => tieC_eq T hS hC e) hH r e
+
 /-! ### Non-revisit additions -/
+
+/-- The disjunction of `NrAdd` with bounded quantifiers and the consistency test `consB`
+(without the scheduler clause). -/
+def NrAddB (consB : Graph Q → Bool) (G : Graph Q) (e : Ev Q) (src : Option (Src Q))
+    (msrc : Option (MSrc Q)) (out : Option Val) : Prop :=
+  (∃ v ∈ out.toList, e.IsND ∧ v ∈ e.ndSet ∧ src = none ∧ msrc = none) ∨
+    (e.IsRecv ∧ msrc = none ∧ out = none ∧ (src = some .bot ∨ ∃ s ∈ G.S, src = some (.snd s)) ∧
+      consB (G.add e src msrc out) = true) ∨
+    (∃ x ∈ e.lab.loc?.toList, e.IsReadOf x ∧ src = none ∧ out = none ∧
+      (msrc = some .init ∨ ∃ w ∈ G.co x, msrc = some (.w w)) ∧ consB (G.add e src msrc out) = true) ∨
+    (e.IsSend ∧ src = none ∧ msrc = none ∧ out = none ∧ consB (G.add e src msrc out) = true) ∨
+    (e.IsLoc ∧ src = none ∧ msrc = none ∧ out = none)
+
+instance (consB : Graph Q → Bool) (G : Graph Q) (e : Ev Q) src msrc out :
+    Decidable (NrAddB consB G e src msrc out) := by
+  unfold NrAddB; infer_instance
 
 /-- The disjunction of `NrAdd` with bounded quantifiers and `consSCB` (without `nextP`). -/
 def NrAddC (G : Graph Q) (e : Ev Q) (src : Option (Src Q)) (msrc : Option (MSrc Q))
     (out : Option Val) : Prop :=
-  (∃ v ∈ out.toList, e.IsND ∧ v ∈ e.ndSet ∧ src = none ∧ msrc = none) ∨
-    (e.IsRecv ∧ msrc = none ∧ out = none ∧ (src = some .bot ∨ ∃ s ∈ G.S, src = some (.snd s)) ∧
-      (G.add e src msrc out).consSCB = true) ∨
-    (∃ x ∈ e.lab.loc?.toList, e.IsReadOf x ∧ src = none ∧ out = none ∧
-      (msrc = some .init ∨ ∃ w ∈ G.co x, msrc = some (.w w)) ∧ (G.add e src msrc out).consSCB = true) ∨
-    (e.IsSend ∧ src = none ∧ msrc = none ∧ out = none ∧ (G.add e src msrc out).consSCB = true) ∨
-    (e.IsLoc ∧ src = none ∧ msrc = none ∧ out = none)
+  NrAddB Graph.consSCB G e src msrc out
 
 instance (G : Graph Q) (e : Ev Q) src msrc out : Decidable (NrAddC G e src msrc out) := by
   unfold NrAddC; infer_instance
 
-theorem nrAddC_iff {P : Program Q} {G : Graph Q} (hS : G.Supp) (hC : G.CoLoc) {e : Ev Q}
-    (hn : Model.sc.nextP P G = some e) (src : Option (Src Q)) (msrc : Option (MSrc Q))
-    (out : Option Val) : NrAddC G e src msrc out ↔ NrAdd Model.sc P G e src msrc out := by
-  have hk := Graph.consSCB_iff (hS.add e src msrc out) (hC.add e src msrc out)
-  have hsc : Model.sc.cons (G.add e src msrc out) ↔ Model.ConsSC (G.add e src msrc out) := Iff.rfl
-  unfold NrAddC NrAdd NrAddN
-  rw [hk, hsc, and_iff_right hn]
+/-- `NrAddB` with a test `consB` that decides `N.cons` on supported, `co`-located graphs decides
+`NrAddN` for the scheduler `sch`. -/
+theorem nrAddB_iff {N : ModelX Q} {consB : Graph Q → Bool}
+    (hcons : ∀ G : Graph Q, G.Supp → G.CoLoc → (consB G = true ↔ N.cons G))
+    {sch : Graph Q → Option (Ev Q)} {G : Graph Q} (hS : G.Supp) (hC : G.CoLoc) {e : Ev Q}
+    (hn : sch G = some e) (src : Option (Src Q)) (msrc : Option (MSrc Q))
+    (out : Option Val) : NrAddB consB G e src msrc out ↔ NrAddN N sch G e src msrc out := by
+  have hk := hcons _ (hS.add e src msrc out) (hC.add e src msrc out)
+  unfold NrAddB NrAddN
+  rw [hk, and_iff_right hn]
   refine or_congr ?_ (or_congr Iff.rfl (or_congr ?_ Iff.rfl))
   · constructor
     · rintro ⟨v, hv, h1, h2, h3, h4⟩
@@ -192,6 +224,12 @@ theorem nrAddC_iff {P : Program Q} {G : Graph Q} (hS : G.Supp) (hC : G.CoLoc) {e
   · constructor
     · rintro ⟨x, -, h⟩; exact ⟨x, h⟩
     · rintro ⟨x, h⟩; exact ⟨x, by simp [(Ev.isReadOf_iff.mp h.1).2], h⟩
+
+theorem nrAddC_iff {P : Program Q} {G : Graph Q} (hS : G.Supp) (hC : G.CoLoc) {e : Ev Q}
+    (hn : Model.sc.nextP P G = some e) (src : Option (Src Q)) (msrc : Option (MSrc Q))
+    (out : Option Val) : NrAddC G e src msrc out ↔ NrAdd Model.sc P G e src msrc out :=
+  nrAddB_iff (N := (Model.sc : Model Q).toModelX) (fun _ hS hC => Graph.consSCB_iff hS hC) hS hC hn
+    src msrc out
 
 /-! ### Branches -/
 
@@ -209,45 +247,67 @@ theorem applyC_eq {c : Config Q} (hm : c.Lists) (b : Branch Q) : applyC c b = b.
   · exact revisitCfgSC_eq (hm.add _ _ _ _) r e
   · exact revisitCfgWC_eq (hm.add _ _ _ _) r e wp
 
-/-- `BranchStep` to `applyC`, without the `nextP` clause, with the executable deciders. -/
-def BranchStepC (T : Sel Q) (c : Config Q) : Branch Q → Prop
-  | .nr e src msrc out => NrAddC c.G e src msrc out
+/-- `BranchStep` to `applyC`, without the scheduler clause, with the consistency test `consB`
+and the tie `tie`. -/
+def BranchStepB (consB : Graph Q → Bool) (tie : Tie Q) (c : Config Q) : Branch Q → Prop
+  | .nr e src msrc out => NrAddB consB c.G e src msrc out
   | .nrW e wp => ∃ x ∈ e.lab.loc?.toList, e.IsWriteOf x ∧ ValidPos c.G x wp ∧
-      (c.G.addAt e wp).consSCB = true
-  | .revS e r => e.IsSend ∧ RevGuardC (tieC T) (c.add e none none none) r e ∧
-      ((c.add e none none none).revisitCfgSC r e).G.consSCB = true
+      consB (c.G.addAt e wp) = true
+  | .revS e r => e.IsSend ∧ RevGuardC tie (c.add e none none none) r e ∧
+      consB ((c.add e none none none).revisitCfgSC r e).G = true
   | .revW e r wp => ∃ x ∈ e.lab.loc?.toList, e.IsWriteOf x ∧
-      RevGuardC (tieC T) (c.add e none none none) r e ∧
+      RevGuardC tie (c.add e none none none) r e ∧
       ValidPos ((c.add e none none none).G.remove (insert e ((c.add e none none none).delC r e)))
         x wp ∧
-      ((c.add e none none none).revisitCfgWC r e wp).G.consSCB = true
+      consB ((c.add e none none none).revisitCfgWC r e wp).G = true
+
+instance (consB : Graph Q → Bool) (tie : Tie Q) (c : Config Q) (b : Branch Q) :
+    Decidable (BranchStepB consB tie c b) := by
+  cases b <;> unfold BranchStepB <;> infer_instance
+
+/-- `BranchStep` to `applyC`, without the `nextP` clause, with the executable deciders. -/
+def BranchStepC (T : Sel Q) (c : Config Q) (b : Branch Q) : Prop :=
+  BranchStepB Graph.consSCB (tieC T) c b
 
 instance (T : Sel Q) (c : Config Q) (b : Branch Q) : Decidable (BranchStepC T c b) := by
-  cases b <;> unfold BranchStepC <;> infer_instance
+  unfold BranchStepC; infer_instance
 
 theorem not_mem_del_self {H : Config Q} {r e : Ev Q} : r ∉ H.del r e := fun h =>
   lt_irrefl _ (mem_del.mp h).2.2.1
 
 /-- The consistency test of a send revisit successor. -/
-theorem consS_iff {H : Config Q} (hH : H.Good) {r e : Ev Q} (hr : r ∈ H.G.events) :
-    (H.revisitCfgSC r e).G.consSCB = true ↔ Model.sc.cons (H.revisitCfgS r e).G := by
+theorem consS_iffB {N : ModelX Q} {consB : Graph Q → Bool}
+    (hcons : ∀ G : Graph Q, G.Supp → G.CoLoc → (consB G = true ↔ N.cons G)) {H : Config Q}
+    (hH : H.Good) {r e : Ev Q} (hr : r ∈ H.G.events) :
+    consB (H.revisitCfgSC r e).G = true ↔ N.cons (H.revisitCfgS r e).G := by
   rw [revisitCfgSC_eq hH.lists]
   have hr' : r ∈ (H.G.remove (H.del r e)).events := by
     simp only [Graph.remove, restrict_events, Finset.mem_inter, Finset.mem_sdiff]
     exact ⟨hr, hr, not_mem_del_self⟩
-  exact Graph.consSCB_iff ((hH.supp.restrict _).setRF hr' _) ((hH.coLoc.remove _).setRF _ _)
+  exact hcons _ ((hH.supp.restrict _).setRF hr' _) ((hH.coLoc.remove _).setRF _ _)
+
+theorem consS_iff {H : Config Q} (hH : H.Good) {r e : Ev Q} (hr : r ∈ H.G.events) :
+    (H.revisitCfgSC r e).G.consSCB = true ↔ Model.sc.cons (H.revisitCfgS r e).G :=
+  consS_iffB (N := (Model.sc : Model Q).toModelX) (fun _ hS hC => Graph.consSCB_iff hS hC) hH hr
 
 /-- The consistency test of a write revisit successor. -/
-theorem consW_iff {H : Config Q} (hH : H.Good) {r e : Ev Q} (hr : r ∈ H.G.events) (hre : r ≠ e)
-    (wp : MSrc Q) :
-    (H.revisitCfgWC r e wp).G.consSCB = true ↔ Model.sc.cons (H.revisitCfgW r e wp).G := by
+theorem consW_iffB {N : ModelX Q} {consB : Graph Q → Bool}
+    (hcons : ∀ G : Graph Q, G.Supp → G.CoLoc → (consB G = true ↔ N.cons G)) {H : Config Q}
+    (hH : H.Good) {r e : Ev Q} (hr : r ∈ H.G.events) (hre : r ≠ e) (wp : MSrc Q) :
+    consB (H.revisitCfgWC r e wp).G = true ↔ N.cons (H.revisitCfgW r e wp).G := by
   rw [revisitCfgWC_eq hH.lists]
   have hr' : r ∈ ((H.G.remove (insert e (H.del r e))).addAt e wp).events := by
     simp only [Graph.addAt, Graph.remove, restrict_events, Finset.mem_insert, Finset.mem_inter,
       Finset.mem_sdiff]
     exact Or.inr ⟨hr, hr, fun h => h.elim hre not_mem_del_self⟩
-  exact Graph.consSCB_iff (((hH.supp.restrict _).addAt _ _).setMRF hr' _)
+  exact hcons _ (((hH.supp.restrict _).addAt _ _).setMRF hr' _)
     (((hH.coLoc.remove _).addAt _ _).setMRF _ _)
+
+theorem consW_iff {H : Config Q} (hH : H.Good) {r e : Ev Q} (hr : r ∈ H.G.events) (hre : r ≠ e)
+    (wp : MSrc Q) :
+    (H.revisitCfgWC r e wp).G.consSCB = true ↔ Model.sc.cons (H.revisitCfgW r e wp).G :=
+  consW_iffB (N := (Model.sc : Model Q).toModelX) (fun _ hS hC => Graph.consSCB_iff hS hC) hH hr
+    hre wp
 
 theorem revGuard_ne {tie : Tie Q} {H : Config Q} {r e : Ev Q} (hg : RevGuard tie H r e) : r ≠ e := by
   rintro rfl
@@ -255,35 +315,47 @@ theorem revGuard_ne {tie : Tie Q} {H : Config Q} {r e : Ev Q} (hg : RevGuard tie
   · exact (Ev.Matches.isSend hm).not_isRecv hR
   · exact hx.not_isWrite hw.isWrite
 
-/-- **`BranchStepC` decides `BranchStep`** (Must's `mem_revisitsOf_iff`, `mem_stepM_iff`), for
-the branches of the next event of a configuration with `Inv`. -/
-theorem branchStepC_iff (T : Sel Q) {P : Program Q} {c : Config Q} (hc : c.Inv Model.sc P)
-    {b : Branch Q} (hn : Model.sc.nextP P c.G = some b.ev) :
-    BranchStepC T c b ↔ BranchStep Model.sc (tieOf Model.sc T) P c b (b.apply c) := by
-  have hg := hc.good
+/-- **`BranchStepB` decides `BranchStepN`**, for a consistency test that decides `N.cons` and a
+tie that agrees with `tie` on supported, `co`-located graphs, for the branches of the next event
+of a configuration that is `Good`. -/
+theorem branchStepB_iff {N : ModelX Q} {consB : Graph Q → Bool}
+    (hcons : ∀ G : Graph Q, G.Supp → G.CoLoc → (consB G = true ↔ N.cons G)) {tieB tie : Tie Q}
+    (htie : ∀ X : Graph Q, X.Supp → X.CoLoc → ∀ e, tieB X e = tie X e)
+    {sch : Graph Q → Option (Ev Q)} {c : Config Q} (hg : c.Good) {b : Branch Q}
+    (hn : sch c.G = some b.ev) :
+    BranchStepB consB tieB c b ↔ BranchStepN N tie sch c b (b.apply c) := by
   have hH : (c.add b.ev none none none).Good := hg.add _ _ _ _
   rcases b with ⟨e, s, m, o⟩ | ⟨e, wp⟩ | ⟨e, r⟩ | ⟨e, r, wp⟩ <;> simp only [Branch.ev] at hn hH
-  · simp only [BranchStepC, BranchStep, Branch.apply, and_true]
-    exact nrAddC_iff hg.supp hg.coLoc hn s m o
-  · have hk := Graph.consSCB_iff (hg.supp.addAt e wp) (hg.coLoc.addAt e wp)
-    simp only [BranchStepC, BranchStep, Branch.apply, and_true]
+  · simp only [BranchStepB, BranchStepN, Branch.apply, and_true]
+    exact nrAddB_iff hcons hg.supp hg.coLoc hn s m o
+  · have hk := hcons _ (hg.supp.addAt e wp) (hg.coLoc.addAt e wp)
+    simp only [BranchStepB, BranchStepN, Branch.apply, and_true]
     constructor
     · rintro ⟨x, -, h1, h2, h3⟩; exact ⟨x, hn, h1, h2, hk.mp h3⟩
     · rintro ⟨x, -, h1, h2, h3⟩
       exact ⟨x, by simp [(Ev.isWriteOf_iff.mp h1).2], h1, h2, hk.mpr h3⟩
-  · simp only [BranchStepC, BranchStep, Branch.apply, and_true]
-    rw [revGuardC_iff T hH]
+  · simp only [BranchStepB, BranchStepN, Branch.apply, and_true]
+    rw [revGuardB_iff htie hH]
     constructor
-    · rintro ⟨h1, h2, h3⟩; exact ⟨hn, h1, h2, (consS_iff hH h2.mem).mp h3⟩
-    · rintro ⟨-, h1, h2, h3⟩; exact ⟨h1, h2, (consS_iff hH h2.mem).mpr h3⟩
-  · simp only [BranchStepC, BranchStep, Branch.apply, and_true]
-    rw [revGuardC_iff T hH, delC_eq hH.lists]
+    · rintro ⟨h1, h2, h3⟩; exact ⟨hn, h1, h2, (consS_iffB hcons hH h2.mem).mp h3⟩
+    · rintro ⟨-, h1, h2, h3⟩; exact ⟨h1, h2, (consS_iffB hcons hH h2.mem).mpr h3⟩
+  · simp only [BranchStepB, BranchStepN, Branch.apply, and_true]
+    rw [revGuardB_iff htie hH, delC_eq hH.lists]
     constructor
     · rintro ⟨x, -, h1, h2, h3, h4⟩
-      exact ⟨x, hn, h1, h2, h3, (consW_iff hH h2.mem (revGuard_ne h2) wp).mp h4⟩
+      exact ⟨x, hn, h1, h2, h3, (consW_iffB hcons hH h2.mem (revGuard_ne h2) wp).mp h4⟩
     · rintro ⟨x, -, h1, h2, h3, h4⟩
       exact ⟨x, by simp [(Ev.isWriteOf_iff.mp h1).2], h1, h2, h3,
-        (consW_iff hH h2.mem (revGuard_ne h2) wp).mpr h4⟩
+        (consW_iffB hcons hH h2.mem (revGuard_ne h2) wp).mpr h4⟩
+
+/-- **`BranchStepC` decides `BranchStep`** (Must's `mem_revisitsOf_iff`, `mem_stepM_iff`), for
+the branches of the next event of a configuration with `Inv`. -/
+theorem branchStepC_iff (T : Sel Q) {P : Program Q} {c : Config Q} (hc : c.Inv Model.sc P)
+    {b : Branch Q} (hn : Model.sc.nextP P c.G = some b.ev) :
+    BranchStepC T c b ↔ BranchStep Model.sc (tieOf Model.sc T) P c b (b.apply c) :=
+  (branchStepB_iff (N := (Model.sc : Model Q).toModelX) (tie := tieOf Model.sc T)
+    (fun _ hS hC => Graph.consSCB_iff hS hC) (fun _ hS hC e => tieC_eq T hS hC e) hc.good
+    hn).trans branchStep_iff_N.symm
 
 /-- The `co` list of the location of `e` (empty for a non-memory event). -/
 def coOf (G : Graph Q) (e : Ev Q) : List (Ev Q) :=
@@ -312,9 +384,11 @@ theorem ev_of_mem_branchesC {c : Config Q} {e : Ev Q} {b : Branch Q} (h : b ∈ 
 theorem coOf_eq {G : Graph Q} {e : Ev Q} {x : Loc} (h : e.lab.loc? = some x) : coOf G e = G.co x := by
   simp [coOf, h]
 
-/-- Every enabled branch is a candidate (`mem_cands`, executable form). -/
-theorem mem_branchesC {P : Program Q} {tie : Tie Q} {c d : Config Q} {b : Branch Q}
-    (hc : c.Inv Model.sc P) (h : BranchStep Model.sc tie P c b d) : b ∈ branchesC c b.ev := by
+/-- Every enabled branch of a search with a scheduler is a candidate (`mem_cands`, executable
+form). -/
+theorem mem_branchesN {N : ModelX Q} {P : Program Q} {tie : Tie Q}
+    {sch : Graph Q → Option (Ev Q)} {c d : Config Q} {b : Branch Q} (hc : c.InvE N P)
+    (h : BranchStepN N tie sch c b d) : b ∈ branchesC c b.ev := by
   have hm : c.Lists := hc.mem
   rcases b with ⟨e, s, m, o⟩ | ⟨e, wp⟩ | ⟨e, r⟩ | ⟨e, r, wp⟩
   · show _ ∈ branchesC c e
@@ -366,32 +440,52 @@ theorem mem_branchesC {P : Program Q} {tie : Tie Q} {c d : Config Q} {b : Branch
       simp only [Graph.remove, restrict_co, List.mem_filter] at hv'
       simp [hv'.1]
 
+/-- Every enabled branch is a candidate (`mem_cands`, executable form). -/
+theorem mem_branchesC {P : Program Q} {tie : Tie Q} {c d : Config Q} {b : Branch Q}
+    (hc : c.Inv Model.sc P) (h : BranchStep Model.sc tie P c b d) : b ∈ branchesC c b.ev :=
+  mem_branchesN hc (branchStep_iff_N.mp h)
+
 /-! ### The successor function -/
+
+/-- The successor function of a scheduler `next`, a consistency test `consB` and a tie `tie`:
+`none` without next event, else the successors of the enabled candidate branches. -/
+def succB (consB : Graph Q → Bool) (tie : Tie Q) (next : Graph Q → Option (Ev Q)) (c : Config Q) :
+    Option (List (Config Q)) :=
+  match next c.G with
+  | none => none
+  | some e => some (((branchesC c e).dedup.filter (fun b => decide (BranchStepB consB tie c b))).map
+      (applyC c))
 
 /-- **The executable successor function**: `none` without next event, else the successors of
 the enabled candidate branches (Must's `stepM`). -/
 def succC (T : Sel Q) (P : Program Q) (c : Config Q) : Option (List (Config Q)) :=
-  match nextPC P c.G with
-  | none => none
-  | some e => some (((branchesC c e).dedup.filter (fun b => decide (BranchStepC T c b))).map
-      (applyC c))
+  succB Graph.consSCB (tieC T) (nextPC P) c
 
-theorem succC_spec_inv (T : Sel Q) {P : Program Q} {c : Config Q} (hc : c.Inv Model.sc P) :
-    (succC T P c = none ↔ Model.sc.nextP P c.G = none) ∧
-      ∀ l, succC T P c = some l → l.Nodup ∧
-        ∀ d, d ∈ l ↔ StepX Model.sc (tieOf Model.sc T) P c d := by
-  have hg := hc.good
-  have hN := nextPC_eq P hg.supp hg.coLoc
-  unfold succC
+/-- **The successor function of a scheduler is duplicate-free and is the `StepN`-successor set**,
+on configurations with `InvE`: for a scheduler `sch` with `SchedSel`, an executable scheduler
+`nextB`, a consistency test `consB` and a tie `tieB` that agree with `sch`, `N.cons` and `tie` on
+supported, `co`-located graphs. -/
+theorem succB_spec_inv {N : ModelX Q} {P : Program Q} {pend : Graph Q → Ev Q → Prop}
+    {sch : Graph Q → Option (Ev Q)} (hSc : SchedSel N P pend sch) {consB : Graph Q → Bool}
+    (hcons : ∀ G : Graph Q, G.Supp → G.CoLoc → (consB G = true ↔ N.cons G)) {tieB tie : Tie Q}
+    (htie : ∀ X : Graph Q, X.Supp → X.CoLoc → ∀ e, tieB X e = tie X e)
+    {nextB : Graph Q → Option (Ev Q)} (hnext : ∀ G : Graph Q, G.Supp → G.CoLoc → nextB G = sch G)
+    {c : Config Q} (hc : c.InvE N P) :
+    (succB consB tieB nextB c = none ↔ sch c.G = none) ∧
+      ∀ l, succB consB tieB nextB c = some l → l.Nodup ∧
+        ∀ d, d ∈ l ↔ StepN N tie sch c d := by
+  have hg : c.Good := ⟨hc.mem, hc.wf.supp, hc.wf.coLoc⟩
+  have hN := hnext c.G hg.supp hg.coLoc
+  unfold succB
   rw [hN]
-  rcases hn : Model.sc.nextP P c.G with _ | e
+  rcases hn : sch c.G with _ | e
   · simp
   refine ⟨by simp, fun l hl => ?_⟩
   simp only [Option.some.injEq] at hl
   subst hl
-  have hen : ∀ b ∈ (branchesC c e).dedup, BranchStepC T c b ↔
-      BranchStep Model.sc (tieOf Model.sc T) P c b (b.apply c) := fun b hb =>
-    branchStepC_iff T hc (by rw [hn, ev_of_mem_branchesC (List.mem_dedup.mp hb)])
+  have hen : ∀ b ∈ (branchesC c e).dedup, BranchStepB consB tieB c b ↔
+      BranchStepN N tie sch c b (b.apply c) := fun b hb =>
+    branchStepB_iff hcons htie hg (by rw [hn, ev_of_mem_branchesC (List.mem_dedup.mp hb)])
   refine ⟨?_, fun d => ?_⟩
   · refine ((List.nodup_dedup _).filter _).map_on fun x hx y hy hxy => ?_
     obtain ⟨hx1, hx2⟩ := List.mem_filter.mp hx
@@ -400,8 +494,8 @@ theorem succC_spec_inv (T : Sel Q) {P : Program Q} {c : Config Q} (hc : c.Inv Mo
     have hy' := (hen y hy1).mp (of_decide_eq_true hy2)
     rw [applyC_eq hg.lists, applyC_eq hg.lists] at hxy
     rw [hxy] at hx'
-    exact StepX.branch_inj hc hx' hy'
-  · rw [List.mem_map, stepX_iff_branch]
+    exact StepN.branch_inj hSc hc hx' hy'
+  · rw [List.mem_map, stepN_iff_branch]
     constructor
     · rintro ⟨b, hb, rfl⟩
       obtain ⟨hb1, hb2⟩ := List.mem_filter.mp hb
@@ -411,9 +505,17 @@ theorem succC_spec_inv (T : Sel Q) {P : Program Q} {c : Config Q} (hc : c.Inv Mo
       have hev : b.ev = e := Option.some.inj (hb.next.symm.trans hn)
       have hd := hb.eq_apply
       subst hd
-      have hmem : b ∈ (branchesC c e).dedup := List.mem_dedup.mpr (hev ▸ mem_branchesC hc hb)
+      have hmem : b ∈ (branchesC c e).dedup := List.mem_dedup.mpr (hev ▸ mem_branchesN hc hb)
       refine ⟨b, List.mem_filter.mpr ⟨hmem, decide_eq_true ((hen b hmem).mpr hb)⟩,
         applyC_eq hg.lists b⟩
+
+theorem succC_spec_inv (T : Sel Q) {P : Program Q} {c : Config Q} (hc : c.Inv Model.sc P) :
+    (succC T P c = none ↔ Model.sc.nextP P c.G = none) ∧
+      ∀ l, succC T P c = some l → l.Nodup ∧
+        ∀ d, d ∈ l ↔ StepX Model.sc (tieOf Model.sc T) P c d :=
+  succB_spec_inv (N := (Model.sc : Model Q).toModelX) (sch := Model.sc.nextP P)
+    (tie := tieOf Model.sc T) (schedSel_nextP _ P) (fun _ hS hC => Graph.consSCB_iff hS hC)
+    (fun _ hS hC e => tieC_eq T hS hC e) (fun _ hS hC => nextPC_eq P hS hC) hc
 
 /-- **`SuccSpec` for the executable successor function.** -/
 theorem succC_spec (T : Sel Q) {P : Program Q} :
@@ -456,6 +558,8 @@ end Mixed.Pf
 
 #print axioms Mixed.Pf.revCondC_iff
 #print axioms Mixed.Pf.revGuardC_iff
+#print axioms Mixed.Pf.branchStepB_iff
+#print axioms Mixed.Pf.succB_spec_inv
 #print axioms Mixed.Pf.branchStepC_iff
 #print axioms Mixed.Pf.mem_branchesC
 #print axioms Mixed.Pf.succC_spec

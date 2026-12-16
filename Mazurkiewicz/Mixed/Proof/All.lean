@@ -14,6 +14,7 @@ import Mazurkiewicz.Mixed.Proof.ExploreX
 import Mazurkiewicz.Mixed.Proof.M0Prog
 import Mazurkiewicz.Mixed.Proof.CrossX
 import Mazurkiewicz.Mixed.Proof.ExclUnique
+import Mazurkiewicz.Mixed.Proof.ExclCount
 
 /-! # Mixed: all proof modules, and the axioms of the main lemmas -/
 
@@ -161,3 +162,12 @@ open Mixed.Pf
 #print axioms lockSysX_complete
 #print axioms lockSysX_eq_of_abs_eq
 #print axioms lockSysX_blocked_of_fruitless
+#print axioms tieQ9E_tieOfX
+#print axioms exploreEC_sound
+#print axioms exploreEC_spec_of_not_exhausted
+#print axioms exploreEC_spec
+#print axioms semE_ncard_of_run
+#print axioms ExclWitness.XW4_semE
+#print axioms StepN.branch_inj
+#print axioms succB_spec_inv
+#print axioms exploreR_spec_of_not_exhausted

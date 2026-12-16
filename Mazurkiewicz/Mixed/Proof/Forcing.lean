@@ -1270,14 +1270,14 @@ variable {M : Model Q} {P : Program Q} {tie : Tie Q}
 
 /-- **`optimalityX`** (Must's `optimality`, Theorem 4.1 (a)): two sequences of algorithmic steps
 from the initial configuration that end in configurations with the same graph are equal, and so
-are their ends. Moved here from `Total.lean`, statement unchanged. -/
+are their ends. -/
 theorem optimalityX (hT : TieQ9 M tie) {n : ℕ} (hb : P.Bounded n) {S₁ S₂ : List (Config Q)}
     {c₁ c₂ : Config Q} (h₁ : StepSeq M tie P Config.init S₁ c₁)
     (h₂ : StepSeq M tie P Config.init S₂ c₂) (hG : c₁.G = c₂.G) : S₁ = S₂ ∧ c₁ = c₂ :=
   optimalityN (schedSel_nextP M.toModelX P) Model.jPres hT hb trivial h₁ h₂ hG
 
 /-- `ReachX.eq_of_abs_eq` (Must's `ReachM.eq_of_abs_eq`): reachable configurations with the same
-graph are equal. Moved here from `Total.lean`, statement unchanged. -/
+graph are equal. -/
 theorem ReachX.eq_of_abs_eq (hT : TieQ9 M tie) {n : ℕ} (hb : P.Bounded n) {c₁ c₂ : Config Q}
     (h₁ : ReachX M tie P c₁) (h₂ : ReachX M tie P c₂) (hG : c₁.G = c₂.G) : c₁ = c₂ := by
   obtain ⟨S₁, hS₁⟩ := h₁.exists_stepSeq

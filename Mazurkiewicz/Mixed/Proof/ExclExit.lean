@@ -310,7 +310,10 @@ theorem collision_of_blockedE (hM : ExtensibleE P M) (hX : ExclExtensibleE P M) 
 prospective pair, its write, the read and the write of the completed pair all access one location
 `x`, and the completed pair's write is the immediate coherence successor of the shared source, so
 the slot the prospective write needs is taken. (`collision_of_blockedE` alone allows the shared
-source `init` to be read at two different locations.) -/
+source `init` to be read at two different locations.) Executable runs of `faa ‖ faa ‖ faa` exhibit
+such configurations (an observation, not a theorem): two exclusive reads read the same source after
+one of the two pairs has completed, and the remaining write then has no atomic place; the explorer
+counts them as dead ends, not as results. -/
 theorem collision_of_blocked_scX {c : Config Q} (hc : ReachE (scX P) tie P c)
     (hnf : ¬ (scX P).FullM P.toProgram c.G) (hbl : ¬ ∃ c₁, StepE (scX P) tie P c c₁) :
     ∃ r e r' w' x s, (scX P).nextE P c.G = some e ∧ P.Mate c.G r e ∧ r.IsReadOf x ∧

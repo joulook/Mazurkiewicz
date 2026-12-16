@@ -325,6 +325,13 @@ def XW10 := prog3 [[recvNB], [.faa 0], [send 0 0]]
 /-- XW11: two locations; the receive enables the second pair after the first one completed
 (hand-derived: one terminal graph). -/
 def XW11 := prog3 [[recvB, .faa 1], [.faa 0, send 0 0]]
+/-- XW12: a re-entrant lock in one thread (hand-derived: one terminal graph). -/
+def XW12 := prog3 [[.lock 0, .lock 0, .unlock 0, .unlock 0]]
+/-- XW13: a retried `tryLock` against a plain write of `0`, location `0` initially `1` (held),
+cut at `4` labels per thread (hand-derived: 3 terminal graphs). -/
+def XW13 : XProg VPred :=
+  lockSysX [0, 1] (by decide) (fun t => [[.tryLock 0 0, .tryLock 0 0], [.wr 0 0]].getD t [])
+    (fun x => if x = 0 then 1 else 0) 4
 
 end ExclWitness
 

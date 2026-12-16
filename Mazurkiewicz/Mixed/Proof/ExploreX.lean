@@ -23,6 +23,10 @@ Mirrors Must's `ExploreC.dfs`/`explore` and `ExploreM.lean` (`dfs_succ`, `dfs_ex
   mapped by `Branch.apply`. `succX_spec`: `SuccSpec`, by `stepX_iff_branch` (members) and
   `StepX.branch_inj` (no duplicates). `succX` is classical (it decides `BranchStep`, which
   contains `M.cons`, `nextP` and `RevCond`).
+* `SuccSpecR St term succ`, `SearchR St term`: a successor function and a search given by a step
+  relation `St` and a terminal test `term`. `dfsR_spec`, `exploreR_not_exhausted`,
+  `exploreR_spec_of_not_exhausted`, `exploreR_sound`: the depth-first search for such a search;
+  the `StepX` statements below are their instances (`succSpec_iff`, `searchR_X`).
 * `exploreX_spec`: with `TieQ9`, `P.Bounded n`, `SuccSpec` and a fuel of at least the number of
   reachable configurations (finite, `reachX_finite`), the search completes, the reported graphs
   are pairwise distinct and are exactly `M.Sem P`, and the visited configurations are exactly the
@@ -50,13 +54,17 @@ noncomputable def Branch.apply (c : Config Q) : Branch Q → Config Q
   | .revS e r => (c.add e none none none).revisitCfgS r e
   | .revW e r wp => (c.add e none none none).revisitCfgW r e wp
 
-theorem BranchStep.eq_apply {c d : Config Q} {b : Branch Q} (h : BranchStep M tie P c b d) :
-    d = b.apply c := by
+theorem BranchStepN.eq_apply {N : ModelX Q} {sch : Graph Q → Option (Ev Q)} {c d : Config Q}
+    {b : Branch Q} (h : BranchStepN N tie sch c b d) : d = b.apply c := by
   rcases b with ⟨e, s, m, o⟩ | ⟨e, wp⟩ | ⟨e, r⟩ | ⟨e, r, wp⟩
   · exact h.2
   · obtain ⟨_, _, _, _, _, h⟩ := h; exact h
   · exact h.2.2.2.2
   · obtain ⟨_, _, _, _, _, _, h⟩ := h; exact h
+
+theorem BranchStep.eq_apply {c d : Config Q} {b : Branch Q} (h : BranchStep M tie P c b d) :
+    d = b.apply c :=
+  (branchStep_iff_N.mp h).eq_apply
 
 open Classical in
 /-- The candidate branches at `c` for the next event `e`. -/
@@ -282,20 +290,55 @@ theorem mem_descFX {U : Finset (Config Q)} {R : Config Q → Config Q → Prop} 
   classical
   exact Finset.mem_filter
 
-section Spec
+/-- The specification of a successor function for a step relation `St` and a terminal test
+`term`, on the configurations reachable by `St` (`SuccSpec` is the instance for `StepX` and
+`nextP = none`). -/
+def SuccSpecR (St : Config Q → Config Q → Prop) (term : Config Q → Prop)
+    (succ : Config Q → Option (List (Config Q))) : Prop :=
+  ∀ c, ReflTransGen St Config.init c → (succ c = none ↔ term c) ∧
+    ∀ l, succ c = some l → l.Nodup ∧ ∀ d, d ∈ l ↔ St c d
 
-variable (hS : SuccSpec M tie P succ) (hT : TieQ9 M tie) {k : ℕ} (hb : P.Bounded k)
-include hS hT hb
+/-- The facts about a search `St` with terminal test `term` that the depth-first search uses:
+terminal configurations have no step, no step leads back, and the descendants of two different
+successors of a reachable configuration are disjoint. -/
+structure SearchR (St : Config Q → Config Q → Prop) (term : Config Q → Prop) : Prop where
+  /-- a reachable terminal configuration has no step -/
+  stuck : ∀ c d, ReflTransGen St Config.init c → term c → ¬ St c d
+  /-- no step from a reachable configuration leads back -/
+  not_back : ∀ c d, ReflTransGen St Config.init c → St c d → ¬ ReflTransGen St d c
+  /-- the descendants of two successors are disjoint unless the successors are equal -/
+  disj : ∀ c d₁ d₂ x, ReflTransGen St Config.init c → St c d₁ → St c d₂ →
+    ReflTransGen St d₁ x → ReflTransGen St d₂ x → d₁ = d₂
 
-theorem dfsFoldX_spec {n : ℕ}
-    (ih : ∀ (c : Config Q) (r : ResultX Q), ReachX M tie P c →
+theorem succSpec_iff {succ : Config Q → Option (List (Config Q))} :
+    SuccSpec M tie P succ ↔ SuccSpecR (StepX M tie P) (fun c => M.nextP P c.G = none) succ :=
+  Iff.rfl
+
+/-- `SearchR` for `StepX`. -/
+theorem searchR_X (hT : TieQ9 M tie) {k : ℕ} (hb : P.Bounded k) :
+    SearchR (StepX M tie P) (fun c => M.nextP P c.G = none) where
+  stuck _ _ _ hn hs := by
+    have h := (stepX_iff_branch.mp hs).choose_spec.next
+    rw [hn] at h
+    cases h
+  not_back _ _ hc hs := StepX.not_back hT hc hs
+  disj _ _ _ _ hc h₁ h₂ hx₁ hx₂ := StepX.desc_disjoint hT hb hc h₁ h₂ hx₁ hx₂
+
+section SpecR
+
+variable {St : Config Q → Config Q → Prop} {term : Config Q → Prop}
+  (hS : SuccSpecR St term succ) (hR : SearchR St term)
+include hS hR
+
+theorem dfsFoldR_spec {n : ℕ}
+    (ih : ∀ (c : Config Q) (r : ResultX Q), ReflTransGen St Config.init c →
       (dfsX succ n c r).exhausted = false →
-      ∃ L, CoversX succ r (dfsX succ n c r) (ReflTransGen (StepX M tie P) c) L)
-    {c : Config Q} (hcR : ReachX M tie P c) :
-    ∀ (l : List (Config Q)) (r : ResultX Q), (∀ a ∈ l, StepX M tie P c a) → l.Nodup →
+      ∃ L, CoversX succ r (dfsX succ n c r) (ReflTransGen (St) c) L)
+    {c : Config Q} (hcR : ReflTransGen St Config.init c) :
+    ∀ (l : List (Config Q)) (r : ResultX Q), (∀ a ∈ l, St c a) → l.Nodup →
       (dfsFoldX succ n l r).exhausted = false →
       ∃ L, CoversX succ r (dfsFoldX succ n l r)
-        (fun x => ∃ a ∈ l, ReflTransGen (StepX M tie P) a x) L := by
+        (fun x => ∃ a ∈ l, ReflTransGen (St) a x) L := by
   intro l
   induction l with
   | nil =>
@@ -311,7 +354,7 @@ theorem dfsFoldX_spec {n : ℕ}
         simp only [dfsFoldX, List.foldl_cons] at hex
         rw [this] at hex
         cases hex
-    have haR : ReachX M tie P a := ReflTransGen.tail hcR (hl a (.head _))
+    have haR : ReflTransGen St Config.init a := ReflTransGen.tail hcR (hl a (.head _))
     obtain ⟨L₁, h₁⟩ := ih a r haR hex₁
     obtain ⟨L₂, h₂⟩ := ihl _ (fun b hb => hl b (.tail _ hb)) hnd' hex
     refine ⟨L₁ ++ L₂, ⟨?_, ?_, ?_, ?_, ?_⟩⟩
@@ -328,30 +371,27 @@ theorem dfsFoldX_spec {n : ℕ}
       subst hxy
       obtain ⟨b, hbl, hbx⟩ := (h₂.mem x).mp hx₂
       have hax := (h₁.mem x).mp hx₁
-      have hab := StepX.desc_disjoint hT hb hcR (hl a (.head _)) (hl b (.tail _ hbl)) hax hbx
+      have hab := hR.disj _ _ _ _ hcR (hl a (.head _)) (hl b (.tail _ hbl)) hax hbx
       subst hab
       exact ha hbl
     · intro x
       rw [List.mem_append, h₁.mem, h₂.mem]
       simp only [List.mem_cons, exists_eq_or_imp]
 
-/-- **`dfsX_spec`** (Must's `dfs_spec`): a call from a reachable configuration `c` that does not
+/-- **`dfsR_spec`** (Must's `dfs_spec`), for a search `St`: a call from a reachable configuration `c` that does not
 report exhaustion visits exactly the configurations reachable from `c`, each once, and reports
 exactly the terminal ones among them, in visiting order. -/
-theorem dfsX_spec :
-    ∀ (n : ℕ) (c : Config Q) (r : ResultX Q), ReachX M tie P c →
+theorem dfsR_spec :
+    ∀ (n : ℕ) (c : Config Q) (r : ResultX Q), ReflTransGen St Config.init c →
       (dfsX succ n c r).exhausted = false →
-      ∃ L, CoversX succ r (dfsX succ n c r) (ReflTransGen (StepX M tie P) c) L
+      ∃ L, CoversX succ r (dfsX succ n c r) (ReflTransGen (St) c) L
   | 0, _, _, _, hex => by simp [dfsX] at hex
   | n + 1, c, r, hcR, hex => by
-    have ih := dfsX_spec n
+    have ih := dfsR_spec n
     by_cases hf : r.fuel = 0
     · simp [dfsX, hf] at hex
-    have hnone : ∀ x, StepX M tie P c x → succ c ≠ none := by
-      intro x hx h
-      have h' := ((hS c hcR).1.mp h)
-      rw [(stepX_iff_branch.mp hx).choose_spec.next] at h'
-      cases h'
+    have hnone : ∀ x, St c x → succ c ≠ none := fun x hx h =>
+      hR.stuck c x hcR ((hS c hcR).1.mp h) hx
     rw [dfsX_succ] at hex ⊢
     simp only [hf, ↓reduceIte] at hex ⊢
     rcases hs : succ c with _ | l
@@ -367,8 +407,8 @@ theorem dfsX_spec :
         · exact absurd hs (hnone y hy)
     obtain ⟨hnd, hmem⟩ := (hS c hcR).2 l hs
     have hterm : termX succ c = false := by simp [termX, hs]
-    have hdesc : ∀ x, ReflTransGen (StepX M tie P) c x ↔
-        x = c ∨ ∃ a ∈ l, ReflTransGen (StepX M tie P) a x := by
+    have hdesc : ∀ x, ReflTransGen (St) c x ↔
+        x = c ∨ ∃ a ∈ l, ReflTransGen (St) a x := by
       intro x
       constructor
       · intro h
@@ -378,8 +418,8 @@ theorem dfsX_spec :
       · rintro (rfl | ⟨a, ha, hax⟩)
         · exact .refl
         · exact ReflTransGen.head ((hmem a).mp ha) hax
-    have hnotin : ∀ a ∈ l, ¬ ReflTransGen (StepX M tie P) a c := fun a ha =>
-      StepX.not_back hT hcR ((hmem a).mp ha)
+    have hnotin : ∀ a ∈ l, ¬ ReflTransGen (St) a c := fun a ha =>
+      hR.not_back _ _ hcR ((hmem a).mp ha)
     cases l with
     | nil =>
       refine ⟨[c], ⟨rfl, by simp [hterm, visitX], by simp [visitX]; omega,
@@ -388,7 +428,7 @@ theorem dfsX_spec :
       simp
     | cons a l =>
       simp only [hs] at hex ⊢
-      obtain ⟨L, hL⟩ := dfsFoldX_spec hS hT hb ih hcR (a :: l) (visitX r c)
+      obtain ⟨L, hL⟩ := dfsFoldR_spec hS hR ih hcR (a :: l) (visitX r c)
         (fun b hb => (hmem b).mp hb) hnd hex
       refine ⟨c :: L, ⟨?_, ?_, ?_, ?_, ?_⟩⟩
       · rw [hL.seen, visitX, List.append_assoc, List.singleton_append]
@@ -405,14 +445,14 @@ theorem dfsX_spec :
         rw [List.mem_cons, hL.mem, hdesc x]
 
 /-- Must's `card_descF`. -/
-theorem card_descFX (U : Finset (Config Q)) (hU : ∀ x, ReachX M tie P x → x ∈ U) {c : Config Q}
-    (hcR : ReachX M tie P c) {l : List (Config Q)} (hs : succ c = some l) :
-    (descFX U (StepX M tie P) c).card =
-      1 + (l.map fun a => (descFX U (StepX M tie P) a).card).sum := by
+theorem card_descFR (U : Finset (Config Q)) (hU : ∀ x, ReflTransGen St Config.init x → x ∈ U) {c : Config Q}
+    (hcR : ReflTransGen St Config.init c) {l : List (Config Q)} (hs : succ c = some l) :
+    (descFX U (St) c).card =
+      1 + (l.map fun a => (descFX U (St) a).card).sum := by
   classical
   obtain ⟨hnd, hmem⟩ := (hS c hcR).2 l hs
-  have key : descFX U (StepX M tie P) c =
-      insert c (l.toFinset.biUnion (descFX U (StepX M tie P))) := by
+  have key : descFX U (St) c =
+      insert c (l.toFinset.biUnion (descFX U (St))) := by
     ext x
     rw [Finset.mem_insert, Finset.mem_biUnion, mem_descFX]
     constructor
@@ -425,29 +465,29 @@ theorem card_descFX (U : Finset (Config Q)) (hU : ∀ x, ReachX M tie P x → x 
       · exact ⟨hU x hcR, .refl⟩
       · exact ⟨(mem_descFX.mp hx).1,
           ReflTransGen.head ((hmem a).mp (List.mem_toFinset.mp ha)) (mem_descFX.mp hx).2⟩
-  have hnot : c ∉ l.toFinset.biUnion (descFX U (StepX M tie P)) := by
+  have hnot : c ∉ l.toFinset.biUnion (descFX U (St)) := by
     intro h
     obtain ⟨a, ha, hx⟩ := Finset.mem_biUnion.mp h
-    exact StepX.not_back hT hcR ((hmem a).mp (List.mem_toFinset.mp ha)) (mem_descFX.mp hx).2
+    exact hR.not_back _ _ hcR ((hmem a).mp (List.mem_toFinset.mp ha)) (mem_descFX.mp hx).2
   rw [key, Finset.card_insert_of_notMem hnot, Finset.card_biUnion, List.sum_toFinset _ hnd,
     add_comm]
   intro a ha b hb' hab
   rw [Function.onFun]
   refine Finset.disjoint_left.mpr fun x hxa hxb => hab ?_
-  exact StepX.desc_disjoint hT hb hcR ((hmem a).mp (List.mem_toFinset.mp (Finset.mem_coe.mp ha)))
+  exact hR.disj _ _ _ _ hcR ((hmem a).mp (List.mem_toFinset.mp (Finset.mem_coe.mp ha)))
     ((hmem b).mp (List.mem_toFinset.mp (Finset.mem_coe.mp hb'))) (mem_descFX.mp hxa).2
     (mem_descFX.mp hxb).2
 
 /-- Must's `dfsFold_fuel`. -/
-theorem dfsFoldX_fuel (U : Finset (Config Q)) (hU : ∀ x, ReachX M tie P x → x ∈ U) {n : ℕ}
-    (ih : ∀ (c : Config Q) (r : ResultX Q), ReachX M tie P c →
-      r.exhausted = false → (descFX U (StepX M tie P) c).card ≤ n →
-      (descFX U (StepX M tie P) c).card ≤ r.fuel →
+theorem dfsFoldR_fuel (U : Finset (Config Q)) (hU : ∀ x, ReflTransGen St Config.init x → x ∈ U) {n : ℕ}
+    (ih : ∀ (c : Config Q) (r : ResultX Q), ReflTransGen St Config.init c →
+      r.exhausted = false → (descFX U (St) c).card ≤ n →
+      (descFX U (St) c).card ≤ r.fuel →
       (dfsX succ n c r).exhausted = false)
-    {c : Config Q} (hcR : ReachX M tie P c) :
-    ∀ (l : List (Config Q)) (r : ResultX Q), (∀ a ∈ l, StepX M tie P c a) →
-      r.exhausted = false → (∀ a ∈ l, (descFX U (StepX M tie P) a).card ≤ n) →
-      (l.map fun a => (descFX U (StepX M tie P) a).card).sum ≤ r.fuel →
+    {c : Config Q} (hcR : ReflTransGen St Config.init c) :
+    ∀ (l : List (Config Q)) (r : ResultX Q), (∀ a ∈ l, St c a) →
+      r.exhausted = false → (∀ a ∈ l, (descFX U (St) a).card ≤ n) →
+      (l.map fun a => (descFX U (St) a).card).sum ≤ r.fuel →
       (dfsFoldX succ n l r).exhausted = false := by
   intro l
   induction l with
@@ -455,10 +495,10 @@ theorem dfsFoldX_fuel (U : Finset (Config Q)) (hU : ∀ x, ReachX M tie P x → 
   | cons a l ihl =>
     intro r hl hr hn hf
     simp only [List.map_cons, List.sum_cons] at hf
-    have haR : ReachX M tie P a := ReflTransGen.tail hcR (hl a (.head _))
+    have haR : ReflTransGen St Config.init a := ReflTransGen.tail hcR (hl a (.head _))
     have h1 := ih a r haR hr (hn a (.head _)) (by omega)
-    obtain ⟨L, hL⟩ := dfsX_spec hS hT hb n a r haR h1
-    have hlen : L.length = (descFX U (StepX M tie P) a).card := by
+    obtain ⟨L, hL⟩ := dfsR_spec hS hR n a r haR h1
+    have hlen : L.length = (descFX U (St) a).card := by
       classical
       rw [← List.toFinset_card_of_nodup hL.nodup]
       congr 1
@@ -472,13 +512,13 @@ theorem dfsFoldX_fuel (U : Finset (Config Q)) (hU : ∀ x, ReachX M tie P x → 
 
 /-- **Fuel** (Must's `dfs_fuel`): a call from a reachable configuration with depth bound and
 fuel at least the number of its descendants does not exhaust. -/
-theorem dfsX_fuel (U : Finset (Config Q)) (hU : ∀ x, ReachX M tie P x → x ∈ U) :
-    ∀ (n : ℕ) (c : Config Q) (r : ResultX Q), ReachX M tie P c →
-      r.exhausted = false → (descFX U (StepX M tie P) c).card ≤ n →
-      (descFX U (StepX M tie P) c).card ≤ r.fuel →
+theorem dfsR_fuel (U : Finset (Config Q)) (hU : ∀ x, ReflTransGen St Config.init x → x ∈ U) :
+    ∀ (n : ℕ) (c : Config Q) (r : ResultX Q), ReflTransGen St Config.init c →
+      r.exhausted = false → (descFX U (St) c).card ≤ n →
+      (descFX U (St) c).card ≤ r.fuel →
       (dfsX succ n c r).exhausted = false
   | n, c, r, hcR, hr, hn, hf => by
-    have hpos : 0 < (descFX U (StepX M tie P) c).card :=
+    have hpos : 0 < (descFX U (St) c).card :=
       Finset.card_pos.mpr ⟨c, mem_descFX.mpr ⟨hU c hcR, .refl⟩⟩
     cases n with
     | zero => omega
@@ -490,29 +530,112 @@ theorem dfsX_fuel (U : Finset (Config Q)) (hU : ∀ x, ReachX M tie P x → x �
       · exact hr
       rcases l with _ | ⟨a, l⟩
       · exact hr
-      have hcard := card_descFX hS hT hb U hU hcR hs
+      have hcard := card_descFR hS hR U hU hcR hs
       obtain ⟨-, hmem⟩ := (hS c hcR).2 _ hs
-      refine dfsFoldX_fuel hS hT hb U hU (dfsX_fuel U hU n) hcR (a :: l) _
+      refine dfsFoldR_fuel hS hR U hU (dfsR_fuel U hU n) hcR (a :: l) _
         (fun b hb' => (hmem b).mp hb') hr (fun b hbl => ?_) ?_
       · have := List.le_sum_of_mem (List.mem_map_of_mem
-          (f := fun a => (descFX U (StepX M tie P) a).card) hbl)
+          (f := fun a => (descFX U (St) a).card) hbl)
         omega
       · have hv : (visitX r c).fuel = r.fuel - 1 := rfl
         omega
 
-/-- **Termination with explicit fuel** (Must's `explore_not_exhausted`). -/
-theorem exploreX_not_exhausted {fuel : ℕ} (hfuel : {c | ReachX M tie P c}.ncard ≤ fuel) :
+/-- **Termination with explicit fuel** (Must's `explore_not_exhausted`), for a search `St` with
+finitely many reachable configurations. -/
+theorem exploreR_not_exhausted (hfin : {c | ReflTransGen St Config.init c}.Finite) {fuel : ℕ}
+    (hfuel : {c | ReflTransGen St Config.init c}.ncard ≤ fuel) :
     (exploreX succ fuel).exhausted = false := by
-  have hfin := reachX_finite hT hb
-  have hU : ∀ x, ReachX M tie P x → x ∈ hfin.toFinset := fun x hx => hfin.mem_toFinset.mpr hx
-  have hcard : hfin.toFinset.card = {c | ReachX M tie P c}.ncard :=
+  have hU : ∀ x, ReflTransGen St Config.init x → x ∈ hfin.toFinset := fun x hx =>
+    hfin.mem_toFinset.mpr hx
+  have hcard : hfin.toFinset.card = {c | ReflTransGen St Config.init c}.ncard :=
     (Set.ncard_eq_toFinset_card _ hfin).symm
-  have hD : (descFX hfin.toFinset (StepX M tie P) Config.init).card ≤ hfin.toFinset.card := by
+  have hD : (descFX hfin.toFinset St Config.init).card ≤ hfin.toFinset.card := by
     unfold descFX
     classical
     exact Finset.card_filter_le _ _
-  exact dfsX_fuel hS hT hb hfin.toFinset hU fuel Config.init { fuel := fuel } .refl rfl
+  exact dfsR_fuel hS hR hfin.toFinset hU fuel Config.init { fuel := fuel } .refl rfl
     (by omega) (by simp only; omega)
+
+/-- **The run without exhaustion** for a search `St`: the visited configurations are exactly the
+reachable ones, each once, and the reported ones are exactly the reachable terminal ones, each
+once. -/
+theorem exploreR_spec_of_not_exhausted {fuel : ℕ} (hex : (exploreX succ fuel).exhausted = false) :
+    (exploreX succ fuel).seen.Nodup ∧
+      (∀ c, c ∈ (exploreX succ fuel).seen ↔ ReflTransGen St Config.init c) ∧
+      (exploreX succ fuel).reported.Nodup ∧
+      (∀ c, c ∈ (exploreX succ fuel).reported ↔ ReflTransGen St Config.init c ∧ term c) := by
+  obtain ⟨L, hL⟩ := dfsR_spec hS hR fuel Config.init { fuel := fuel } .refl hex
+  have hseen : (exploreX succ fuel).seen = L := by simpa [exploreX] using hL.seen
+  have hrep : (exploreX succ fuel).reported = L.filter (termX succ) := by
+    simpa [exploreX] using hL.reported
+  refine ⟨hseen ▸ hL.nodup, fun c => hseen ▸ hL.mem c, hrep ▸ hL.nodup.filter _, fun c => ?_⟩
+  rw [hrep, List.mem_filter, hL.mem]
+  constructor
+  · rintro ⟨h1, h2⟩
+    exact ⟨h1, (hS c h1).1.mp (Option.isNone_iff_eq_none.mp h2)⟩
+  · rintro ⟨h1, h2⟩
+    exact ⟨h1, Option.isNone_iff_eq_none.mpr ((hS c h1).1.mpr h2)⟩
+
+end SpecR
+
+section Spec
+
+variable (hS : SuccSpec M tie P succ) (hT : TieQ9 M tie) {k : ℕ} (hb : P.Bounded k)
+include hS hT hb
+
+theorem dfsFoldX_spec {n : ℕ}
+    (ih : ∀ (c : Config Q) (r : ResultX Q), ReachX M tie P c →
+      (dfsX succ n c r).exhausted = false →
+      ∃ L, CoversX succ r (dfsX succ n c r) (ReflTransGen (StepX M tie P) c) L)
+    {c : Config Q} (hcR : ReachX M tie P c) :
+    ∀ (l : List (Config Q)) (r : ResultX Q), (∀ a ∈ l, StepX M tie P c a) → l.Nodup →
+      (dfsFoldX succ n l r).exhausted = false →
+      ∃ L, CoversX succ r (dfsFoldX succ n l r)
+        (fun x => ∃ a ∈ l, ReflTransGen (StepX M tie P) a x) L :=
+  dfsFoldR_spec hS (searchR_X hT hb) ih hcR
+
+/-- **`dfsX_spec`** (Must's `dfs_spec`): a call from a reachable configuration `c` that does not
+report exhaustion visits exactly the configurations reachable from `c`, each once, and reports
+exactly the terminal ones among them, in visiting order. -/
+theorem dfsX_spec :
+    ∀ (n : ℕ) (c : Config Q) (r : ResultX Q), ReachX M tie P c →
+      (dfsX succ n c r).exhausted = false →
+      ∃ L, CoversX succ r (dfsX succ n c r) (ReflTransGen (StepX M tie P) c) L :=
+  dfsR_spec hS (searchR_X hT hb)
+
+/-- Must's `card_descF`. -/
+theorem card_descFX (U : Finset (Config Q)) (hU : ∀ x, ReachX M tie P x → x ∈ U) {c : Config Q}
+    (hcR : ReachX M tie P c) {l : List (Config Q)} (hs : succ c = some l) :
+    (descFX U (StepX M tie P) c).card =
+      1 + (l.map fun a => (descFX U (StepX M tie P) a).card).sum :=
+  card_descFR hS (searchR_X hT hb) U hU hcR hs
+
+/-- Must's `dfsFold_fuel`. -/
+theorem dfsFoldX_fuel (U : Finset (Config Q)) (hU : ∀ x, ReachX M tie P x → x ∈ U) {n : ℕ}
+    (ih : ∀ (c : Config Q) (r : ResultX Q), ReachX M tie P c →
+      r.exhausted = false → (descFX U (StepX M tie P) c).card ≤ n →
+      (descFX U (StepX M tie P) c).card ≤ r.fuel →
+      (dfsX succ n c r).exhausted = false)
+    {c : Config Q} (hcR : ReachX M tie P c) :
+    ∀ (l : List (Config Q)) (r : ResultX Q), (∀ a ∈ l, StepX M tie P c a) →
+      r.exhausted = false → (∀ a ∈ l, (descFX U (StepX M tie P) a).card ≤ n) →
+      (l.map fun a => (descFX U (StepX M tie P) a).card).sum ≤ r.fuel →
+      (dfsFoldX succ n l r).exhausted = false :=
+  dfsFoldR_fuel hS (searchR_X hT hb) U hU ih hcR
+
+/-- **Fuel** (Must's `dfs_fuel`): a call from a reachable configuration with depth bound and
+fuel at least the number of its descendants does not exhaust. -/
+theorem dfsX_fuel (U : Finset (Config Q)) (hU : ∀ x, ReachX M tie P x → x ∈ U) :
+    ∀ (n : ℕ) (c : Config Q) (r : ResultX Q), ReachX M tie P c →
+      r.exhausted = false → (descFX U (StepX M tie P) c).card ≤ n →
+      (descFX U (StepX M tie P) c).card ≤ r.fuel →
+      (dfsX succ n c r).exhausted = false :=
+  dfsR_fuel hS (searchR_X hT hb) U hU
+
+/-- **Termination with explicit fuel** (Must's `explore_not_exhausted`). -/
+theorem exploreX_not_exhausted {fuel : ℕ} (hfuel : {c | ReachX M tie P c}.ncard ≤ fuel) :
+    (exploreX succ fuel).exhausted = false :=
+  exploreR_not_exhausted hS (searchR_X hT hb) (reachX_finite hT hb) hfuel
 
 /-- **`exploreX_spec`, conditional form** (Must's `exploreM_spec_of_not_exhausted`). -/
 theorem exploreX_spec_of_not_exhausted {fuel : ℕ} (hex : (exploreX succ fuel).exhausted = false) :
@@ -521,36 +644,18 @@ theorem exploreX_spec_of_not_exhausted {fuel : ℕ} (hex : (exploreX succ fuel).
       ((exploreX succ fuel).seen.map Config.G).Nodup ∧
       (∀ c, c ∈ (exploreX succ fuel).seen ↔ ReachX M tie P c) ∧
       (∀ c, c ∈ (exploreX succ fuel).reported ↔ ReachX M tie P c ∧ M.nextP P c.G = none) := by
-  obtain ⟨L, hL⟩ := dfsX_spec hS hT hb fuel Config.init { fuel := fuel } .refl hex
-  have hseen : (exploreX succ fuel).seen = L := by simpa [exploreX] using hL.seen
-  have hrep : (exploreX succ fuel).reported = L.filter (termX succ) := by
-    simpa [exploreX] using hL.reported
-  have hmemL : ∀ c, c ∈ L ↔ ReachX M tie P c := hL.mem
-  have hinj : ∀ x ∈ L, ∀ y ∈ L, x.G = y.G → x = y := fun x hx y hy h =>
-    ReachX.eq_of_abs_eq hT hb ((hmemL x).mp hx) ((hmemL y).mp hy) h
-  have hrepmem : ∀ c, c ∈ (exploreX succ fuel).reported ↔
-      ReachX M tie P c ∧ M.nextP P c.G = none := by
-    intro c
-    rw [hrep, List.mem_filter, hmemL]
-    constructor
-    · rintro ⟨h1, h2⟩
-      exact ⟨h1, (hS c h1).1.mp (Option.isNone_iff_eq_none.mp h2)⟩
-    · rintro ⟨h1, h2⟩
-      exact ⟨h1, Option.isNone_iff_eq_none.mpr ((hS c h1).1.mpr h2)⟩
-  refine ⟨?_, fun G => ?_, ?_, fun c => ?_, hrepmem⟩
-  · rw [hrep]
-    exact (hL.nodup.filter _).map_on fun x hx y hy h =>
-      hinj x (List.mem_of_mem_filter hx) y (List.mem_of_mem_filter hy) h
-  · rw [List.mem_map, ← reported_iff_semX hT hb]
-    constructor
-    · rintro ⟨c, hc', rfl⟩
-      exact ⟨c, ((hrepmem c).mp hc').1, ((hrepmem c).mp hc').2, rfl⟩
-    · rintro ⟨c, h1, h2, rfl⟩
-      exact ⟨c, (hrepmem c).mpr ⟨h1, h2⟩, rfl⟩
-  · rw [hseen]
-    exact hL.nodup.map_on hinj
-  · rw [hseen]
-    exact hmemL c
+  obtain ⟨hsn, hsm, hrn, hrm⟩ := exploreR_spec_of_not_exhausted hS (searchR_X hT hb) hex
+  have hinj : ∀ x, ReachX M tie P x → ∀ y, ReachX M tie P y → x.G = y.G → x = y :=
+    fun x hx y hy h => ReachX.eq_of_abs_eq hT hb hx hy h
+  refine ⟨hrn.map_on fun x hx y hy h => hinj x ((hrm x).mp hx).1 y ((hrm y).mp hy).1 h,
+    fun G => ?_, hsn.map_on fun x hx y hy h => hinj x ((hsm x).mp hx) y ((hsm y).mp hy) h, hsm,
+    hrm⟩
+  rw [List.mem_map, ← reported_iff_semX hT hb]
+  constructor
+  · rintro ⟨c, hc', rfl⟩
+    exact ⟨c, ((hrm c).mp hc').1, ((hrm c).mp hc').2, rfl⟩
+  · rintro ⟨c, h1, h2, rfl⟩
+    exact ⟨c, (hrm c).mpr ⟨h1, h2⟩, rfl⟩
 
 /-- **`exploreX_spec`** (Must's `exploreM_spec`): with a fuel of at least the number
 of reachable configurations the explorer completes its search, reports pairwise distinct graphs,
@@ -568,30 +673,32 @@ theorem exploreX_spec {fuel : ℕ} (hfuel : {c | ReachX M tie P c}.ncard ≤ fue
 
 end Spec
 
-/-- Must's `dfs_sound`: for every fuel, visited configurations are reachable and reported ones
-have no next event. -/
-def SoundRX (M : Model Q) (tie : Tie Q) (P : Program Q) (r : ResultX Q) : Prop :=
-  (∀ x ∈ r.seen, ReachX M tie P x) ∧ ∀ x ∈ r.reported, ReachX M tie P x ∧ M.nextP P x.G = none
+/-- Must's `dfs_sound`, for a search `St`: visited configurations are reachable and reported
+ones are terminal. -/
+def SoundR (St : Config Q → Config Q → Prop) (term : Config Q → Prop) (r : ResultX Q) : Prop :=
+  (∀ x ∈ r.seen, ReflTransGen St Config.init x) ∧
+    ∀ x ∈ r.reported, ReflTransGen St Config.init x ∧ term x
 
-theorem dfsX_sound (hS : SuccSpec M tie P succ) :
-    ∀ (n : ℕ) (c : Config Q) (r : ResultX Q), ReachX M tie P c → SoundRX M tie P r →
-      SoundRX M tie P (dfsX succ n c r)
+theorem dfsR_sound {St : Config Q → Config Q → Prop} {term : Config Q → Prop}
+    (hS : SuccSpecR St term succ) :
+    ∀ (n : ℕ) (c : Config Q) (r : ResultX Q), ReflTransGen St Config.init c → SoundR St term r →
+      SoundR St term (dfsX succ n c r)
   | 0, _, r, _, h => h
   | n + 1, c, r, hcR, h => by
-    have hv : SoundRX M tie P (visitX r c) := by
+    have hv : SoundR St term (visitX r c) := by
       refine ⟨fun x hx => ?_, h.2⟩
       rcases List.mem_append.mp hx with hx | hx
       · exact h.1 x hx
       · rw [List.mem_singleton.mp hx]
         exact hcR
-    have hf : ∀ (l : List (Config Q)) (r : ResultX Q), (∀ a ∈ l, ReachX M tie P a) →
-        SoundRX M tie P r → SoundRX M tie P (dfsFoldX succ n l r) := by
+    have hf : ∀ (l : List (Config Q)) (r : ResultX Q), (∀ a ∈ l, ReflTransGen St Config.init a) →
+        SoundR St term r → SoundR St term (dfsFoldX succ n l r) := by
       intro l
       induction l with
       | nil => exact fun r _ h => h
       | cons a l ihl =>
         intro r hl h
-        exact ihl _ (fun b hb' => hl b (.tail _ hb')) (dfsX_sound hS n a r (hl a (.head _)) h)
+        exact ihl _ (fun b hb' => hl b (.tail _ hb')) (dfsR_sound hS n a r (hl a (.head _)) h)
     rw [dfsX_succ]
     split_ifs
     · exact h
@@ -606,11 +713,27 @@ theorem dfsX_sound (hS : SuccSpec M tie P succ) :
     obtain ⟨-, hmem⟩ := (hS c hcR).2 _ hs
     exact hf _ _ (fun b hb' => ReflTransGen.tail hcR ((hmem b).mp hb')) hv
 
+/-- Soundness of the explorer for every fuel, for a search `St`. -/
+theorem exploreR_sound {St : Config Q → Config Q → Prop} {term : Config Q → Prop}
+    (hS : SuccSpecR St term succ) {fuel : ℕ} : SoundR St term (exploreX succ fuel) :=
+  dfsR_sound hS fuel Config.init { fuel := fuel } .refl ⟨by simp, by simp⟩
+
+/-- Must's `dfs_sound`: for every fuel, visited configurations are reachable and reported ones
+have no next event. -/
+def SoundRX (M : Model Q) (tie : Tie Q) (P : Program Q) (r : ResultX Q) : Prop :=
+  (∀ x ∈ r.seen, ReachX M tie P x) ∧ ∀ x ∈ r.reported, ReachX M tie P x ∧ M.nextP P x.G = none
+
+theorem dfsX_sound (hS : SuccSpec M tie P succ) :
+    ∀ (n : ℕ) (c : Config Q) (r : ResultX Q), ReachX M tie P c → SoundRX M tie P r →
+      SoundRX M tie P (dfsX succ n c r) :=
+  dfsR_sound (St := StepX M tie P) (term := fun c => M.nextP P c.G = none) hS
+
 /-- Soundness of the explorer for every fuel (Must's `explore_sound`). -/
 theorem exploreX_sound (hS : SuccSpec M tie P succ) {fuel : ℕ} :
     (∀ x ∈ (exploreX succ fuel).seen, ReachX M tie P x) ∧
       ∀ x ∈ (exploreX succ fuel).reported, M.Sem P x.G := by
-  have h := dfsX_sound hS fuel Config.init { fuel := fuel } .refl ⟨by simp, by simp⟩
+  have h := exploreR_sound (St := StepX M tie P) (term := fun c => M.nextP P c.G = none) hS
+    (fuel := fuel)
   exact ⟨h.1, fun x hx => reported_mem_semX (h.2 x hx).1 (h.2 x hx).2⟩
 
 /-! ### With the branch enumeration; `Model.sc` with the three ties -/
@@ -644,6 +767,9 @@ end Mixed.Pf
 
 #print axioms Mixed.Pf.mem_cands
 #print axioms Mixed.Pf.succX_spec
+#print axioms Mixed.Pf.dfsR_spec
+#print axioms Mixed.Pf.exploreR_spec_of_not_exhausted
+#print axioms Mixed.Pf.exploreR_sound
 #print axioms Mixed.Pf.dfsX_spec
 #print axioms Mixed.Pf.card_descFX
 #print axioms Mixed.Pf.dfsX_fuel
