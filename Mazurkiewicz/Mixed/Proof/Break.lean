@@ -1,7 +1,7 @@
 import Mazurkiewicz.Mixed.Proof.Loop
 
 /-!
-# Mixed M2: the break of the loop and the revisit of line 23 (Must's `GetNextRev`)
+# Mixed: the break of the loop and the revisit of line 23 (Must's `GetNextRev`)
 
 Setting: Case 2 of `GetNext(c₀.G, Gt)` (`Ctx`), the loop at its break (`LoopInv` at `(c, A, X)`,
 `next(c.G) = p₀`). `H := c.add p₀ none none none` (a write `co`-last) is the guard graph.
@@ -11,7 +11,7 @@ Setting: Case 2 of `GetNext(c₀.G, Gt)` (`Ctx`), the loop at its break (`LoopIn
   goes through `G_p ⊑ c.G`, never through a comparison of `H` with `G_t` (the guard graph places
   `p₀` `co`-last, which need not agree with `G_t`; `porf` ignores `co`).
 * `brk_delHyp`, `brk_base_eq`, `brk_delList_eq` (from `Complete.lean`'s `LoopInv.delHyp`).
-* `revGuard` (by M1's `revCond_iff_replay_step`).
+* `revGuard` (by `revCond_iff_replay_step`).
 * `revTarget` `G_n = G_t|(G_p.E ∪ {p₀, r₀})`, `Pfx G_n G_t`, `G_s ⊏ G_n`.
 * `revisit_graphS` / `revisit_graphW`: the revisit successor's graph is `G_n` (for a write, at the
   position `wp` that agrees with `G_t`, `PosAgree`; `exists_posAgree`).
@@ -27,54 +27,52 @@ namespace Mixed.Pf
 open Relation Graph Config
 
 variable {Q : Type} [DecidableEq Q] [Membership Val Q]
-variable {M : Model Q} {P : Program Q} {tie : Tie Q}
+variable {M : ModelX Q} {P : Program Q} {tie : Tie Q} {next : Graph Q → Option (Ev Q)}
+  {pend : Graph Q → Ev Q → Prop} {J : Config Q → Prop}
 
-namespace LoopInv
+namespace LoopInvN
 
 variable {c₀ c : Config Q} {Gt X : Graph Q} {r₀ p₀ : Ev Q} {A : List (Ev Q)}
 
 /-- `G_p ⊑ G` at the break. -/
-theorem brk_gp (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
-    (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) (hn : M.nextP P c.G = some p₀) :
+theorem brk_gp (hS : SchedSel M P pend next) (hT : TieQ9E M tie) (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) (hn : next c.G = some p₀) :
     Pfx M P (prefixExt c₀.G Gt p₀) c.G := by
-  rw [hI.eq_of_brk hT hx hn]
+  rw [hI.eq_of_brk hS hT hx hn]
   exact hI.gp_pfx hT hx
 
-theorem brk_idx (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) (hn : M.nextP P c.G = some p₀) :
-    p₀.idx = c.G.cnt p₀.tid := P.idx_of_nextEv (nextEv_of_nextP hn)
+theorem brk_idx (hS : SchedSel M P pend next) (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X)
+    (hn : next c.G = some p₀) : p₀.idx = c.G.cnt p₀.tid := (hS.nextEv_of_next hn).2
 
-/-- `H` is consistent. -/
-theorem brk_cons_H (hx : Ctx M P c₀ Gt r₀ p₀) (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X)
-    (hn : M.nextP P c.G = some p₀) : M.cons (c.add p₀ none none none).G := by
-  have hidx := hI.brk_idx hn
-  rcases hx.prod with hS | hW
-  · exact M.ext_send _ p₀ hI.inv.cons hidx hS
-  · obtain ⟨y, hy⟩ := hW.exists_loc
-    exact M.ext_write _ p₀ y hI.inv.cons hidx hy
+/-- `H` is well-formed, and `G ⊑ H = G + p₀` (through the structural invariant of the guard
+graph; `H` need not be consistent). -/
+theorem brk_wf_H (hS : SchedSel M P pend next) (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) (hn : next c.G = some p₀) :
+    (c.add p₀ none none none).G.Wf :=
+  (guard_invS hI.inv (hS.nextEv_of_next hn).1 hx.prod).1.wf
 
-/-- `G ⊑ H = G + p₀`. -/
-theorem brk_pfx_H (hx : Ctx M P c₀ Gt r₀ p₀) (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X)
-    (hn : M.nextP P c.G = some p₀) : Pfx M P c.G (c.add p₀ none none none).G :=
-  Pfx.of_isPrefixOf (hI.brk_cons_H hx hn)
-    (Program.exec_add hI.inv.exec hI.inv.wf (nextEv_of_nextP hn) none none none)
-    (hI.inv.wf.isPrefixOf_add (hI.brk_idx hn))
+theorem brk_pfx_H (hS : SchedSel M P pend next) (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) (hn : next c.G = some p₀) :
+    c.G.IsPrefixOf (c.add p₀ none none none).G :=
+  (guard_invS hI.inv (hS.nextEv_of_next hn).1 hx.prod).2
 
 /-- `G_p ⊑ H`. -/
-theorem brk_gp_H (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
-    (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) (hn : M.nextP P c.G = some p₀) :
-    Pfx M P (prefixExt c₀.G Gt p₀) (c.add p₀ none none none).G :=
-  (hI.brk_gp hT hx hn).trans (hI.brk_pfx_H hx hn)
+theorem brk_gp_H (hS : SchedSel M P pend next) (hT : TieQ9E M tie) (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) (hn : next c.G = some p₀) :
+    (prefixExt c₀.G Gt p₀).IsPrefixOf (c.add p₀ none none none).G :=
+  (hI.brk_gp hS hT hx hn).pre.trans (hI.brk_pfx_H hS hx hn)
 
-theorem porf_H_iff (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) (hn : M.nextP P c.G = some p₀)
+theorem porf_H_iff (hS : SchedSel M P pend next) (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X)
+    (hn : next c.G = some p₀)
     {a b : Ev Q} (hb : b ≠ p₀) :
     (c.add p₀ none none none).G.porf a b ↔ c.G.porf a b :=
-  hI.inv.wf.porf_add_iff (hI.brk_idx hn) (by simp) (by simp) hb
+  hI.inv.wf.porf_add_iff (hI.brk_idx hS hn) (by simp) (by simp) hb
 
 /-- A causal predecessor of `p₀` in `H` is an event of `G_p`. -/
-theorem brk_porf (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
-    (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) (hn : M.nextP P c.G = some p₀) {x : Ev Q}
+theorem brk_porf (hS : SchedSel M P pend next) (hT : TieQ9E M tie) (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) (hn : next c.G = some p₀) {x : Ev Q}
     (h : (c.add p₀ none none none).G.porf x p₀) : x ∈ (prefixExt c₀.G Gt p₀).events := by
-  have hidx := hI.brk_idx hn
+  have hidx := hI.brk_idx hS hn
   have hp₀c : p₀ ∉ c.G.events := hI.np₀
   obtain ⟨b, hxb, hbs⟩ := TransGen.tail'_iff.mp h
   have hbpo : (c.add p₀ none none none).G.po b p₀ := by
@@ -92,19 +90,19 @@ theorem brk_porf (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
   have hbGp := hI.thr_sub hT hx hbc hbt
   rcases reflTransGen_iff_eq_or_transGen.mp hxb with rfl | hxb'
   · exact hbGp
-  · have h1 := (hI.porf_H_iff hn hbp).mp hxb'
-    have hGpc := hI.brk_gp hT hx hn
+  · have h1 := (hI.porf_H_iff hS hn hbp).mp hxb'
+    have hGpc := hI.brk_gp hS hT hx hn
     exact (Finset.mem_inter.mp ((closed_iff_porf c.G _).mp hGpc.closed h1
       (Finset.mem_inter.mpr ⟨hbc, hbGp⟩))).2
 
 /-- Every event of `G_p \ G_s` is a causal predecessor of `p₀` in `H`. -/
-theorem brk_porf' (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
-    (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) (hn : M.nextP P c.G = some p₀) {x : Ev Q}
+theorem brk_porf' (hS : SchedSel M P pend next) (hT : TieQ9E M tie) (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) (hn : next c.G = some p₀) {x : Ev Q}
     (hxGp : x ∈ (prefixExt c₀.G Gt p₀).events) (hxc₀ : x ∉ c₀.G.events) :
     (c.add p₀ none none none).G.porf x p₀ := by
   have hGt := hx.gt_wf
-  have hGpc := hI.brk_gp hT hx hn
-  have hidx := hI.brk_idx hn
+  have hGpc := hI.brk_gp hS hT hx hn
+  have hidx := hI.brk_idx hS hn
   obtain ⟨-, hxs⟩ := ((mem_prefixExt hx.dom.pfx.events_subset).mp hxGp).resolve_left hxc₀
   obtain ⟨b, hxb, hbs⟩ := TransGen.tail'_iff.mp hxs
   have hbpo : Gt.po b p₀ := by
@@ -124,62 +122,62 @@ theorem brk_porf' (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
   · have h1 : Gt.porf x b := hxb'
     have h2 := (hx.gp_right.pre.porf_iff hbGp).mpr h1
     have h3 := hGpc.pre.porf_le h2
-    exact TransGen.tail ((hI.porf_H_iff hn hbp).mpr h3) hstep
+    exact TransGen.tail ((hI.porf_H_iff hS hn hbp).mpr h3) hstep
 
 /-- The derived form of `brk_porf'` used by `LoopInv.delHyp`. -/
-theorem brk_porf'' (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
-    (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) (hn : M.nextP P c.G = some p₀) :
+theorem brk_porf'' (hS : SchedSel M P pend next) (hT : TieQ9E M tie) (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) (hn : next c.G = some p₀) :
     ∀ x ∈ c.G.events, x ∉ c₀.order → x ∉ A → (c.add p₀ none none none).G.porf x p₀ := by
   intro x hxc hxo hxA
-  rw [hI.eq_of_brk hT hx hn] at hxc
+  rw [hI.eq_of_brk hS hT hx hn] at hxc
   have hxGp := (hI.mem_X.mp hxc).resolve_right hxA
-  exact hI.brk_porf' hT hx hn hxGp fun h => hxo ((hx.dom.inv.mem x).mpr h)
+  exact hI.brk_porf' hS hT hx hn hxGp fun h => hxo ((hx.dom.inv.mem x).mpr h)
 
-theorem brk_delHyp (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
-    (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) (hn : M.nextP P c.G = some p₀) :
+theorem brk_delHyp (hS : SchedSel M P pend next) (hT : TieQ9E M tie) (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) (hn : next c.G = some p₀) :
     DelHyp c c₀.order A r₀ p₀ :=
-  hI.delHyp hx (fun _ h => hI.brk_porf hT hx hn h) (hI.brk_porf'' hT hx hn)
+  hI.delHyp hx (fun _ h => hI.brk_porf hS hT hx hn h) (hI.brk_porf'' hS hT hx hn)
 
-theorem brk_del_iff (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
-    (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) (hn : M.nextP P c.G = some p₀) {x : Ev Q} :
+theorem brk_del_iff (hS : SchedSel M P pend next) (hT : TieQ9E M tie) (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) (hn : next c.G = some p₀) {x : Ev Q} :
     x ∈ (c.add p₀ none none none).del r₀ p₀ ↔ x ∈ A ∧ x ≠ r₀ :=
-  (hI.brk_delHyp hT hx hn).del_iff hI.inv
+  (hI.brk_delHyp hS hT hx hn).del_iff hI.inv
 
-theorem brk_base_eq (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
-    (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) (hn : M.nextP P c.G = some p₀) :
+theorem brk_base_eq (hS : SchedSel M P pend next) (hT : TieQ9E M tie) (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) (hn : next c.G = some p₀) :
     (c.add p₀ none none none).base r₀ p₀ = (prefixExt c₀.G Gt p₀).events := by
   ext x
-  exact hI.mem_base_eq hx (hI.eq_of_brk hT hx hn) (fun _ h => hI.brk_porf hT hx hn h)
-    (hI.brk_porf'' hT hx hn)
+  exact hI.mem_base_eq hx (hI.eq_of_brk hS hT hx hn) (fun _ h => hI.brk_porf hS hT hx hn h)
+    (hI.brk_porf'' hS hT hx hn)
 
 /-- Every guard of the revisit of `r₀` by `p₀` holds in `H`. -/
-theorem revGuard (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
-    (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) (hn : M.nextP P c.G = some p₀) :
+theorem revGuard (hS : SchedSel M P pend next) (hT : TieQ9E M tie) (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) (hn : next c.G = some p₀) :
     RevGuard tie (c.add p₀ none none none) r₀ p₀ := by
-  have hcX := hI.eq_of_brk hT hx hn
-  have hGpH := hI.brk_gp_H hT hx hn
+  have hcX := hI.eq_of_brk hS hT hx hn
+  have hGpH := hI.brk_gp_H hS hT hx hn
   have hr : r₀ ∈ (c.add p₀ none none none).G.events :=
     Finset.mem_insert_of_mem (hI.sub r₀ hI.r₀_mem)
   have hnp : ¬ (c.add p₀ none none none).G.porf r₀ p₀ :=
-    fun h => hx.r₀_not_mem (hI.brk_porf hT hx hn h)
-  have hbase := hI.brk_base_eq hT hx hn
+    fun h => hx.r₀_not_mem (hI.brk_porf hS hT hx hn h)
+  have hbase := hI.brk_base_eq hS hT hx hn
   have hcl : (c.add p₀ none none none).G.Closed ((c.add p₀ none none none).base r₀ p₀) := by
     rw [hbase]
-    exact hGpH.closed
+    exact hGpH.closed_events
   have hrep : Replay tie P ((c.add p₀ none none none).G.restrict
       ((c.add p₀ none none none).base r₀ p₀)) (r₀ :: (c.add p₀ none none none).delList r₀ p₀)
       c.G := by
-    rw [hbase, ← hGpH.eq_restrict, hI.delList_eq hx (fun _ h => hI.brk_porf hT hx hn h)
-      (hI.brk_porf'' hT hx hn), hcX]
+    rw [hbase, ← hGpH.eq_restrict (hI.brk_wf_H hS hx hn).supp, hI.delList_eq hx (fun _ h => hI.brk_porf hS hT hx hn h)
+      (hI.brk_porf'' hS hT hx hn), hcX]
     exact hI.replay
-  obtain ⟨hcond, hcs⟩ := (revCond_iff_replay_step hT hI.inv hn hx.prod hr hx.cons_kind
-    hnp).mpr ⟨hcl, hrep⟩
+  obtain ⟨hcond, hcs⟩ := (revCond_iff_replay_stepN hT hI.inv (hS.nextEv_of_next hn).1 hx.prod hr
+    hx.cons_kind hnp).mpr ⟨hcl, hrep⟩
   refine ⟨hr, ?_, hnp, hcond, hcs⟩
   rcases hx.kind with ⟨-, hR, -, hm⟩ | ⟨-, y, h1, h2⟩
   · exact Or.inl ⟨hR, hm⟩
   · exact Or.inr ⟨y, h1, h2⟩
 
-end LoopInv
+end LoopInvN
 
 /-! ### The target of the revisit, `G_n = G_t|(G_p.E ∪ {p₀, r₀})` -/
 
@@ -187,11 +185,11 @@ end LoopInv
 noncomputable def revTarget (Gs Gt : Graph Q) (p₀ r₀ : Ev Q) : Graph Q :=
   Gt.restrict (insert r₀ (insert p₀ (prefixExt Gs Gt p₀).events))
 
-namespace Ctx
+namespace CtxN
 
 variable {c₀ : Config Q} {Gt : Graph Q} {r₀ p₀ : Ev Q}
 
-theorem src_eq (hx : Ctx M P c₀ Gt r₀ p₀) {a : Ev Q}
+theorem src_eq (hx : CtxN M P next J c₀ Gt r₀ p₀) {a : Ev Q}
     (h : Gt.rf r₀ = some (.snd a) ∨ Gt.mrf r₀ = some (.w a)) : a = p₀ := by
   have hGt := hx.gt_wf
   rcases hx.src with hs | hs <;> rcases h with h | h
@@ -204,7 +202,7 @@ theorem src_eq (hx : Ctx M P c₀ Gt r₀ p₀) {a : Ev Q}
     exact absurd this hx'.isRead.not_isRecv
   · rw [hs] at h; cases h; rfl
 
-theorem mem_revTarget (hx : Ctx M P c₀ Gt r₀ p₀) {x : Ev Q} :
+theorem mem_revTarget (hx : CtxN M P next J c₀ Gt r₀ p₀) {x : Ev Q} :
     x ∈ (revTarget c₀.G Gt p₀ r₀).events ↔ x = r₀ ∨ x = p₀ ∨ x ∈ (prefixExt c₀.G Gt p₀).events := by
   unfold revTarget
   rw [restrict_events, Finset.mem_inter, Finset.mem_insert, Finset.mem_insert]
@@ -218,7 +216,7 @@ theorem mem_revTarget (hx : Ctx M P c₀ Gt r₀ p₀) {x : Ev Q} :
     · exact hx.gp_right.events_subset h
 
 /-- `G_n ⊑ G_t`. -/
-theorem revTarget_pfx (hx : Ctx M P c₀ Gt r₀ p₀) : Pfx M P (revTarget c₀.G Gt p₀ r₀) Gt := by
+theorem revTarget_pfx (hx : CtxN M P next J c₀ Gt r₀ p₀) : Pfx M P (revTarget c₀.G Gt p₀ r₀) Gt := by
   have hGt := hx.gt_wf
   have hsub := hx.dom.pfx.events_subset
   have h1 : Gt.Closed (insert p₀ (prefixExt c₀.G Gt p₀).events) := by
@@ -234,7 +232,7 @@ theorem revTarget_pfx (hx : Ctx M P c₀ Gt r₀ p₀) : Pfx M P (revTarget c₀
   exact Pfx.of_isPrefixOf hx.dom.pfx.cons' hx.dom.pfx.exec' ⟨_, h2, rfl⟩
 
 /-- `G_s ⊏ G_n`. -/
-theorem revTarget_sPfx (hx : Ctx M P c₀ Gt r₀ p₀) : SPfx M P c₀.G (revTarget c₀.G Gt p₀ r₀) := by
+theorem revTarget_sPfx (hx : CtxN M P next J c₀ Gt r₀ p₀) : SPfx M P c₀.G (revTarget c₀.G Gt p₀ r₀) := by
   have hp := hx.revTarget_pfx
   refine sPfx_iff_exists.mpr ⟨Pfx.of_between hx.dom.pfx hp fun x h => ?_, r₀,
     hx.mem_revTarget.mpr (Or.inl rfl), hx.r₀_not_mem_c₀⟩
@@ -242,26 +240,26 @@ theorem revTarget_sPfx (hx : Ctx M P c₀ Gt r₀ p₀) : SPfx M P c₀.G (revTa
 
 /-- The coherence lists of `G_t` filtered to a set that agrees with `G_p` on the writes of the
 location are those of `G_p`. -/
-theorem gt_co_filter (hx : Ctx M P c₀ Gt r₀ p₀) (E : Finset (Ev Q)) (y : Loc)
+theorem gt_co_filter (hx : CtxN M P next J c₀ Gt r₀ p₀) (E : Finset (Ev Q)) (y : Loc)
     (hE : ∀ z ∈ Gt.co y, (z ∈ E ↔ z ∈ (prefixExt c₀.G Gt p₀).events)) :
     (Gt.co y).filter (fun z => decide (z ∈ E)) = (prefixExt c₀.G Gt p₀).co y := by
   rw [hx.gp_right.co_eq y]
   exact List.filter_congr fun z hz => by simp [hE z hz]
 
-end Ctx
+end CtxN
 
-namespace LoopInv
+namespace LoopInvN
 
 variable {c₀ c : Config Q} {Gt X : Graph Q} {r₀ p₀ : Ev Q} {A : List (Ev Q)}
 
 /-- The events of `H` kept by the revisit. -/
-theorem brk_kept (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
-    (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) (hn : M.nextP P c.G = some p₀) {x : Ev Q} :
+theorem brk_kept (hS : SchedSel M P pend next) (hT : TieQ9E M tie) (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) (hn : next c.G = some p₀) {x : Ev Q} :
     (x ∈ (c.add p₀ none none none).G.events ∧ x ∉ (c.add p₀ none none none).del r₀ p₀) ↔
       x = r₀ ∨ x = p₀ ∨ x ∈ (prefixExt c₀.G Gt p₀).events := by
-  have hcX := hI.eq_of_brk hT hx hn
-  have hdel := fun x => hI.brk_del_iff hT hx hn (x := x)
-  have hGpc := hI.brk_gp hT hx hn
+  have hcX := hI.eq_of_brk hS hT hx hn
+  have hdel := fun x => hI.brk_del_iff hS hT hx hn (x := x)
+  have hGpc := hI.brk_gp hS hT hx hn
   change (x ∈ insert p₀ c.G.events ∧ _) ↔ _
   rw [hdel, Finset.mem_insert]
   constructor
@@ -279,12 +277,12 @@ theorem brk_kept (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
     · exact ⟨Or.inr (hGpc.events_subset h), fun hd => hI.disj x hd.1 h⟩
 
 /-- On `G_p` the sources and outcomes of `H` are those of `G_t`. -/
-theorem brk_val (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
-    (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) (hn : M.nextP P c.G = some p₀) {x : Ev Q}
+theorem brk_val (hS : SchedSel M P pend next) (hT : TieQ9E M tie) (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) (hn : next c.G = some p₀) {x : Ev Q}
     (hx' : x ∈ (prefixExt c₀.G Gt p₀).events) :
     (c.add p₀ none none none).G.rf x = Gt.rf x ∧ (c.add p₀ none none none).G.mrf x = Gt.mrf x ∧
       (c.add p₀ none none none).G.nd x = Gt.nd x := by
-  have hGpc := hI.brk_gp hT hx hn
+  have hGpc := hI.brk_gp hS hT hx hn
   have hxp : x ≠ p₀ := fun h => hx.p₀_not_mem (h ▸ hx')
   change (c.G.add p₀ none none none).rf x = _ ∧ (c.G.add p₀ none none none).mrf x = _ ∧
     (c.G.add p₀ none none none).nd x = _
@@ -293,32 +291,31 @@ theorem brk_val (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
     (hGpc.mrf_eq hx').symm.trans (hx.gp_right.mrf_eq hx'),
     (hGpc.nd_eq hx').symm.trans (hx.gp_right.nd_eq hx')⟩
 
-theorem p₀_nd_none (hx : Ctx M P c₀ Gt r₀ p₀) {G : Graph Q} (hG : G.Wf) : G.nd p₀ = none := by
+theorem p₀_nd_none (hx : CtxN M P next J c₀ Gt r₀ p₀) {G : Graph Q} (hG : G.Wf) : G.nd p₀ = none := by
   refine hG.nd_none (Or.inr ?_)
   rcases hx.prod with h | h
   exacts [h.not_isND, h.not_isND]
 
 /-- The coherence lists of `H` filtered to a set that agrees with `G_p` on the writes of the
 location are those of `G_p`. -/
-theorem brk_co_filter (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
-    (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) (hn : M.nextP P c.G = some p₀)
+theorem brk_co_filter (hS : SchedSel M P pend next) (hT : TieQ9E M tie) (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) (hn : next c.G = some p₀)
     (E : Finset (Ev Q)) (y : Loc)
     (hE : ∀ z ∈ (c.add p₀ none none none).G.co y, (z ∈ E ↔ z ∈ (prefixExt c₀.G Gt p₀).events)) :
     ((c.add p₀ none none none).G.co y).filter (fun z => decide (z ∈ E)) =
       (prefixExt c₀.G Gt p₀).co y := by
-  rw [(hI.brk_gp_H hT hx hn).co_eq y]
+  rw [(hI.brk_gp_H hS hT hx hn).co_eq (hI.brk_wf_H hS hx hn).supp y]
   exact List.filter_congr fun z hz => by simp [hE z hz]
 
 /-- **The send revisit graph**: for a receive `r₀`, the graph of the revisit successor is
 `G_n`. -/
-theorem revisit_graphS (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
-    (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) (hn : M.nextP P c.G = some p₀)
+theorem revisit_graphS (hS : SchedSel M P pend next) (hT : TieQ9E M tie) (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) (hn : next c.G = some p₀)
     (hrf : Gt.rf r₀ = some (.snd p₀)) :
     ((c.add p₀ none none none).revisitCfgS r₀ p₀).G = revTarget c₀.G Gt p₀ r₀ := by
   have hGt := hx.gt_wf
-  have hHw := (hI.brk_cons_H hx hn)
-  have hHw : (c.add p₀ none none none).G.Wf := M.wf _ hHw
-  have hkept := fun x => hI.brk_kept hT hx hn (x := x)
+  have hHw : (c.add p₀ none none none).G.Wf := hI.brk_wf_H hS hx hn
+  have hkept := fun x => hI.brk_kept hS hT hx hn (x := x)
   have hR : r₀.IsRecv := (hGt.rf_match _ _ hrf).isRecv
   have hpS : p₀.IsSend := (hGt.rf_match _ _ hrf).isSend
   have hrH : r₀ ∈ (c.add p₀ none none none).G.events := ((hkept r₀).mpr (Or.inl rfl)).1
@@ -339,7 +336,7 @@ theorem revisit_graphS (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
       · rw [if_pos (hm.mpr hE), if_pos hE]
         rcases (Finset.mem_insert.mp hE).resolve_left hxr |> Finset.mem_insert.mp with rfl | h
         · rw [hx.p₀_rf_none hHw, hx.p₀_rf_none hGt]
-        · exact (hI.brk_val hT hx hn h).1
+        · exact (hI.brk_val hS hT hx hn h).1
       · rw [if_neg (fun h => hE (hm.mp h)), if_neg hE]
   · funext x
     simp only [revisitCfgS, setRF, Graph.remove, restrict_mrf, revTarget]
@@ -353,7 +350,7 @@ theorem revisit_graphS (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
           hGt.mrf_none (Or.inr fun h => h.not_isRecv hR)]
       · rcases Finset.mem_insert.mp hE' with rfl | h
         · rw [hx.p₀_mrf_none hHw, hx.p₀_mrf_none hGt]
-        · exact (hI.brk_val hT hx hn h).2.1
+        · exact (hI.brk_val hS hT hx hn h).2.1
     · rw [if_neg (fun h => hE (hm.mp h)), if_neg hE]
   · funext x
     simp only [revisitCfgS, setRF, Graph.remove, restrict_nd, revTarget]
@@ -366,7 +363,7 @@ theorem revisit_graphS (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
       · rw [hHw.nd_none (Or.inr hR.not_isND), hGt.nd_none (Or.inr hR.not_isND)]
       · rcases Finset.mem_insert.mp hE' with rfl | h
         · rw [p₀_nd_none hx hHw, p₀_nd_none hx hGt]
-        · exact (hI.brk_val hT hx hn h).2.2
+        · exact (hI.brk_val hS hT hx hn h).2.2
     · rw [if_neg (fun h => hE (hm.mp h)), if_neg hE]
   · funext y
     simp only [revisitCfgS, setRF, Graph.remove, restrict_co, revTarget]
@@ -374,7 +371,7 @@ theorem revisit_graphS (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
       rintro z (rfl | rfl) h
       · exact h.isWrite.not_isRecv hR
       · exact h.isWrite.not_isSend hpS
-    rw [hI.brk_co_filter hT hx hn _ y fun z hz => ?_, hx.gt_co_filter _ y fun z hz => ?_]
+    rw [hI.brk_co_filter hS hT hx hn _ y fun z hz => ?_, hx.gt_co_filter _ y fun z hz => ?_]
     · have hzw := ((hGt.co_mem y z).mp hz).2
       rw [Finset.mem_insert, Finset.mem_insert]
       constructor
@@ -394,11 +391,11 @@ theorem revisit_graphS (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
 
 /-! ### The write revisit -/
 
-theorem brk_memK' (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
-    (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) (hn : M.nextP P c.G = some p₀) {x : Ev Q} :
+theorem brk_memK' (hS : SchedSel M P pend next) (hT : TieQ9E M tie) (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) (hn : next c.G = some p₀) {x : Ev Q} :
     x ∈ (c.add p₀ none none none).G.events \ insert p₀ ((c.add p₀ none none none).del r₀ p₀) ↔
       x = r₀ ∨ x ∈ (prefixExt c₀.G Gt p₀).events := by
-  have hkept := hI.brk_kept hT hx hn (x := x)
+  have hkept := hI.brk_kept hS hT hx hn (x := x)
   rw [Finset.mem_sdiff, Finset.mem_insert, not_or]
   constructor
   · rintro ⟨h1, h2, h3⟩
@@ -414,53 +411,53 @@ theorem brk_memK' (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
     have := hkept.mpr (h.elim Or.inl (fun h => Or.inr (Or.inr h)))
     exact ⟨this.1, hxp, this.2⟩
 
-theorem brk_memK (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
-    (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) (hn : M.nextP P c.G = some p₀) {x : Ev Q} :
+theorem brk_memK (hS : SchedSel M P pend next) (hT : TieQ9E M tie) (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) (hn : next c.G = some p₀) {x : Ev Q} :
     x ∈ (keptG (c.add p₀ none none none) r₀ p₀).events ↔
       x = r₀ ∨ x ∈ (prefixExt c₀.G Gt p₀).events := by
-  rw [← hI.brk_memK' hT hx hn]
+  rw [← hI.brk_memK' hS hT hx hn]
   simp only [keptG, Graph.remove, restrict_events, Finset.mem_inter]
   constructor
   · exact fun h => h.2
   · exact fun h => ⟨(Finset.mem_sdiff.mp h).1, h⟩
 
 /-- The coherence lists of the kept graph are those of `G_t` restricted to its events. -/
-theorem kept_co (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
-    (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) (hn : M.nextP P c.G = some p₀)
+theorem kept_co (hS : SchedSel M P pend next) (hT : TieQ9E M tie) (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) (hn : next c.G = some p₀)
     (hRd : r₀.IsRead) (y : Loc) :
     (keptG (c.add p₀ none none none) r₀ p₀).co y =
       (Gt.co y).filter (fun z => decide (z ∈ (keptG (c.add p₀ none none none) r₀ p₀).events)) := by
   have hGt := hx.gt_wf
-  have hHw : (c.add p₀ none none none).G.Wf := M.wf _ (hI.brk_cons_H hx hn)
+  have hHw : (c.add p₀ none none none).G.Wf := hI.brk_wf_H hS hx hn
   have hnr : ∀ {z : Ev Q}, z.IsWriteOf y → z ≠ r₀ := fun hz h => hRd.not_isWrite (h ▸ hz.isWrite)
   rw [hx.gt_co_filter _ y fun z hz => ?_]
   · simp only [keptG, Graph.remove, restrict_co]
-    refine hI.brk_co_filter hT hx hn _ y fun z hz => ?_
-    rw [hI.brk_memK' hT hx hn]
+    refine hI.brk_co_filter hS hT hx hn _ y fun z hz => ?_
+    rw [hI.brk_memK' hS hT hx hn]
     have := hnr ((hHw.co_mem y z).mp hz).2
     exact ⟨fun h => h.resolve_left this, Or.inr⟩
-  · rw [hI.brk_memK hT hx hn]
+  · rw [hI.brk_memK hS hT hx hn]
     have := hnr ((hGt.co_mem y z).mp hz).2
     exact ⟨fun h => h.resolve_left this, Or.inr⟩
 
-theorem p₀_not_mem_K (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
-    (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) (hn : M.nextP P c.G = some p₀) :
+theorem p₀_not_mem_K (hS : SchedSel M P pend next) (hT : TieQ9E M tie) (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) (hn : next c.G = some p₀) :
     p₀ ∉ (keptG (c.add p₀ none none none) r₀ p₀).events := by
-  rw [hI.brk_memK hT hx hn]
+  rw [hI.brk_memK hS hT hx hn]
   rintro (h | h)
   · exact hx.p₀_ne_r₀ h
   · exact hx.p₀_not_mem h
 
 /-- The position of `p₀` in the kept graph that agrees with `G_t` exists. -/
-theorem exists_posAgree (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
-    (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) (hn : M.nextP P c.G = some p₀)
+theorem exists_posAgree (hS : SchedSel M P pend next) (hT : TieQ9E M tie) (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) (hn : next c.G = some p₀)
     (hRd : r₀.IsRead) {y : Loc} (hy : p₀.IsWriteOf y) :
     ∃ wp, PosAgree ((keptG (c.add p₀ none none none) r₀ p₀).co y) p₀ wp
       ((Gt.co y).filter (fun z => decide (z ∈ insert p₀
         (keptG (c.add p₀ none none none) r₀ p₀).events))) := by
   obtain ⟨wp, hv, heq⟩ := exists_pos_filter_insert hx.gt_wf hx.p₀_mem hy
-    (hI.p₀_not_mem_K hT hx hn)
-  have hk := hI.kept_co hT hx hn hRd y
+    (hI.p₀_not_mem_K hS hT hx hn)
+  have hk := hI.kept_co hS hT hx hn hRd y
   refine ⟨wp, ?_, ?_⟩
   · cases wp with
     | init => trivial
@@ -475,19 +472,19 @@ theorem exists_posAgree (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
 
 /-- **The write revisit graph**: for a read `r₀`, with `w₀ = p₀` placed in the kept graph as in
 `G_t`, the graph of the revisit successor is `G_n`. -/
-theorem revisit_graphW (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
-    (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) (hn : M.nextP P c.G = some p₀)
+theorem revisit_graphW (hS : SchedSel M P pend next) (hT : TieQ9E M tie) (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) (hn : next c.G = some p₀)
     (hmrf : Gt.mrf r₀ = some (.w p₀)) {y : Loc} (hy : p₀.IsWriteOf y) {wp : MSrc Q}
     (hpa : PosAgree ((keptG (c.add p₀ none none none) r₀ p₀).co y) p₀ wp
       ((Gt.co y).filter (fun z => decide (z ∈ insert p₀
         (keptG (c.add p₀ none none none) r₀ p₀).events)))) :
     ((c.add p₀ none none none).revisitCfgW r₀ p₀ wp).G = revTarget c₀.G Gt p₀ r₀ := by
   have hGt := hx.gt_wf
-  have hHw : (c.add p₀ none none none).G.Wf := M.wf _ (hI.brk_cons_H hx hn)
-  have hkept := fun x => hI.brk_kept hT hx hn (x := x)
+  have hHw : (c.add p₀ none none none).G.Wf := hI.brk_wf_H hS hx hn
+  have hkept := fun x => hI.brk_kept hS hT hx hn (x := x)
   have hRd : r₀.IsRead := ((hGt.mrf_mem _ _ hmrf).2.choose_spec.1).isRead
-  have hmK' := fun x => hI.brk_memK' hT hx hn (x := x)
-  have hmK := fun x => hI.brk_memK hT hx hn (x := x)
+  have hmK' := fun x => hI.brk_memK' hS hT hx hn (x := x)
+  have hmK := fun x => hI.brk_memK hS hT hx hn (x := x)
   have hp₀H : p₀ ∈ (c.add p₀ none none none).G.events := Finset.mem_insert_self _ _
   have hrp : r₀ ≠ p₀ := hx.p₀_ne_r₀.symm
   have hE : ∀ x, x ≠ p₀ → (x ∈ (c.add p₀ none none none).G.events \
@@ -522,7 +519,7 @@ theorem revisit_graphW (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
         · rw [hHw.rf_none (Or.inr hRd.not_isRecv), hGt.rf_none (Or.inr hRd.not_isRecv)]
         · rcases Finset.mem_insert.mp h with h | h
           · exact absurd h hxp
-          · exact (hI.brk_val hT hx hn h).1
+          · exact (hI.brk_val hS hT hx hn h).1
       · rw [if_neg (fun h => hxE ((hE x hxp).mp h)), if_neg hxE]
   · funext x
     simp only [revisitCfgW, setMRF, Graph.addAt, Graph.remove, revTarget, restrict_mrf]
@@ -540,7 +537,7 @@ theorem revisit_graphW (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
           · exact absurd h hxr
           · rcases Finset.mem_insert.mp h with h | h
             · exact absurd h hxp
-            · exact (hI.brk_val hT hx hn h).2.1
+            · exact (hI.brk_val hS hT hx hn h).2.1
         · rw [if_neg (fun h => hxE ((hE x hxp).mp h)), if_neg hxE]
   · funext x
     simp only [revisitCfgW, setMRF, Graph.addAt, Graph.remove, revTarget, restrict_nd]
@@ -554,7 +551,7 @@ theorem revisit_graphW (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
         · rw [hHw.nd_none (Or.inr hRd.not_isND), hGt.nd_none (Or.inr hRd.not_isND)]
         · rcases Finset.mem_insert.mp h with h | h
           · exact absurd h hxp
-          · exact (hI.brk_val hT hx hn h).2.2
+          · exact (hI.brk_val hS hT hx hn h).2.2
       · rw [if_neg (fun h => hxE ((hE x hxp).mp h)), if_neg hxE]
   · funext z
     change (if p₀.IsWriteOf z then placeAfter ((keptG (c.add p₀ none none none) r₀ p₀).co z) p₀ wp
@@ -565,7 +562,7 @@ theorem revisit_graphW (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
       refine List.filter_congr fun w _ => ?_
       simp only [Finset.mem_insert, decide_eq_decide, hmK]
       tauto
-    · rw [hI.kept_co hT hx hn hRd z]
+    · rw [hI.kept_co hS hT hx hn hRd z]
       refine List.filter_congr fun w hw => ?_
       have hwp : w ≠ p₀ := fun h => hz (h ▸ ((hGt.co_mem z w).mp hw).2)
       simp only [Finset.mem_insert, decide_eq_decide, hmK]
@@ -573,10 +570,10 @@ theorem revisit_graphW (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
 
 /-- The insertion order of the revisit successor starts with `c₀.order ++ [r₀]` (Must's
 `revisit_order`; the send and write successors have the same order). -/
-theorem revisit_order (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
-    (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) (hn : M.nextP P c.G = some p₀) :
+theorem revisit_order (hS : SchedSel M P pend next) (hT : TieQ9E M tie) (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) (hn : next c.G = some p₀) :
     c₀.order ++ [r₀] <+: ((c.add p₀ none none none).revisitCfgS r₀ p₀).order := by
-  have hdel := fun x => hI.brk_del_iff hT hx hn (x := x)
+  have hdel := fun x => hI.brk_del_iff hS hT hx hn (x := x)
   obtain ⟨L, hL⟩ := hI.ord
   have hkeep : (c₀.order ++ [r₀]).filter
       (fun d => decide (d ∉ (c.add p₀ none none none).del r₀ p₀ ∧ d ≠ p₀)) = c₀.order ++ [r₀] := by
@@ -595,39 +592,39 @@ theorem revisit_order (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
     List.append_assoc]
   exact List.prefix_append _ _
 
-theorem revisit_orderW (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
-    (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) (hn : M.nextP P c.G = some p₀) (wp : MSrc Q) :
+theorem revisit_orderW (hS : SchedSel M P pend next) (hT : TieQ9E M tie) (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) (hn : next c.G = some p₀) (wp : MSrc Q) :
     c₀.order ++ [r₀] <+: ((c.add p₀ none none none).revisitCfgW r₀ p₀ wp).order :=
-  hI.revisit_order hT hx hn
+  hI.revisit_order hS hT hx hn
 
 /-- The send revisit of line 23 is an algorithmic step. -/
-theorem stepX_revisitS (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
-    (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) (hn : M.nextP P c.G = some p₀)
+theorem stepX_revisitS (hS : SchedSel M P pend next) (hT : TieQ9E M tie) (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) (hn : next c.G = some p₀)
     (hrf : Gt.rf r₀ = some (.snd p₀)) :
-    StepX M tie P c ((c.add p₀ none none none).revisitCfgS r₀ p₀) := by
-  refine .revS hn (hx.gt_wf.rf_match _ _ hrf).isSend (hI.revGuard hT hx hn) ?_
-  rw [hI.revisit_graphS hT hx hn hrf]
+    StepN M tie next c ((c.add p₀ none none none).revisitCfgS r₀ p₀) := by
+  refine .revS hn (hx.gt_wf.rf_match _ _ hrf).isSend (hI.revGuard hS hT hx hn) ?_
+  rw [hI.revisit_graphS hS hT hx hn hrf]
   exact hx.revTarget_pfx.cons
 
 /-- The write revisit of line 23 is an algorithmic step. -/
-theorem stepX_revisitW (hT : TieQ9 M tie) (hx : Ctx M P c₀ Gt r₀ p₀)
-    (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) (hn : M.nextP P c.G = some p₀)
+theorem stepX_revisitW (hS : SchedSel M P pend next) (hT : TieQ9E M tie) (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) (hn : next c.G = some p₀)
     (hmrf : Gt.mrf r₀ = some (.w p₀)) {y : Loc} (hy : p₀.IsWriteOf y) {wp : MSrc Q}
     (hpa : PosAgree ((keptG (c.add p₀ none none none) r₀ p₀).co y) p₀ wp
       ((Gt.co y).filter (fun z => decide (z ∈ insert p₀
         (keptG (c.add p₀ none none none) r₀ p₀).events)))) :
-    StepX M tie P c ((c.add p₀ none none none).revisitCfgW r₀ p₀ wp) := by
-  refine .revW hn hy (hI.revGuard hT hx hn) ?_ ?_
+    StepN M tie next c ((c.add p₀ none none none).revisitCfgW r₀ p₀ wp) := by
+  refine .revW hn hy (hI.revGuard hS hT hx hn) ?_ ?_
   · cases wp with
     | init => trivial
     | w p => exact hpa.1
-  · rw [hI.revisit_graphW hT hx hn hmrf hy hpa]
+  · rw [hI.revisit_graphW hS hT hx hn hmrf hy hpa]
     exact hx.revTarget_pfx.cons
 
-end LoopInv
+end LoopInvN
 
 end Mixed.Pf
 
-#print axioms Mixed.Pf.LoopInv.brk_porf
-#print axioms Mixed.Pf.LoopInv.brk_porf'
-#print axioms Mixed.Pf.LoopInv.revGuard
+#print axioms Mixed.Pf.LoopInvN.brk_porf
+#print axioms Mixed.Pf.LoopInvN.brk_porf'
+#print axioms Mixed.Pf.LoopInvN.revGuard

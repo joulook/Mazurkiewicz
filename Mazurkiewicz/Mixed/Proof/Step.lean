@@ -1,7 +1,7 @@
 import Mazurkiewicz.Mixed.Proof.RevReplay
 
 /-!
-# Mixed M1: the revisit of a step (`revCond_iff_replay_stepX`)
+# Mixed: the revisit of a step (`revCond_iff_replay_stepX`)
 
 Mirrors `Must/AlgInv.lean` (`exec_add`, `Inv.add`, `addSend_facts`) and the end of
 `Must/ReplayRev.lean` (`revCond_iff_replay_step`). The guard configuration of a revisit by
@@ -19,7 +19,7 @@ namespace Mixed.Pf
 open Relation Graph
 
 variable {Q : Type} [DecidableEq Q] [Membership Val Q]
-variable {M : Model Q} {P : Program Q} {tie : Tie Q}
+variable {M : ModelX Q} {P : Program Q} {tie : Tie Q}
 
 /-- Adding the next event of a thread to an execution gives an execution (Must's
 `Program.exec_add`). -/
@@ -74,9 +74,9 @@ namespace Config
 variable {c : Config Q}
 
 /-- Must's `Inv.add`. -/
-theorem Inv.add (hc : c.Inv M P) {t : Tid} {e : Ev Q} (hn : P.nextEv c.G t = some e)
+theorem InvE.add (hc : c.InvE M P) {t : Tid} {e : Ev Q} (hn : P.nextEv c.G t = some e)
     {src : Option (Src Q)} {msrc : Option (MSrc Q)} {out : Option Val}
-    (hcons : M.cons (c.G.add e src msrc out)) : (c.add e src msrc out).Inv M P := by
+    (hcons : M.cons (c.G.add e src msrc out)) : (c.add e src msrc out).InvE M P := by
   have hidx := P.idx_of_nextEv hn
   have heG := hc.wf.not_mem_of_idx_eq_cnt hidx
   have heo : e ∉ c.order := fun h => heG ((hc.mem e).mp h)
@@ -103,7 +103,7 @@ theorem Inv.add (hc : c.Inv M P) {t : Tid} {e : Ev Q} (hn : P.nextEv c.G t = som
 
 /-- The revisiting send or write added by a step: an event of `H`, unread, last in the order
 (Must's `addSend_facts`). -/
-theorem add_facts (hc : c.Inv M P) {t : Tid} {e : Ev Q} (hn : P.nextEv c.G t = some e) :
+theorem add_facts (hc : c.InvE M P) {t : Tid} {e : Ev Q} (hn : P.nextEv c.G t = some e) :
     e ∈ (c.add e none none none).G.events ∧
       (∀ r', (c.add e none none none).G.rf r' ≠ some (.snd e) ∧
         (c.add e none none none).G.mrf r' ≠ some (.w e)) ∧
@@ -136,7 +136,7 @@ open Config
 `co`-last), the guards `RevisitCondition(H, d, e)` for `d ∈ Deleted ∪ {r}` and
 `RevisitCondition(H, e, e)` hold iff `K` is `porf`-closed and the canonical replay from `H|K`
 of `r :: Deleted` reproduces the graph of `c` (Must's `revCond_iff_replay_step`). -/
-theorem revCond_iff_replay_step (hT : TieQ9 M tie) {c : Config Q} (hc : c.Inv M P) {e r : Ev Q}
+theorem revCond_iff_replay_step {M : Model Q} (hT : TieQ9 M tie) {c : Config Q} (hc : c.Inv M P) {e r : Ev Q}
     (hn : M.nextP P c.G = some e) (hek : e.IsSend ∨ e.IsWrite)
     (hr : r ∈ (c.add e none none none).G.events) (hrk : r.IsRecv ∨ r.IsRead)
     (hnp : ¬ (c.add e none none none).G.porf r e) :

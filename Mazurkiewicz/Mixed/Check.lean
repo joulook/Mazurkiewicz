@@ -4,7 +4,7 @@ import Mazurkiewicz.Mixed.Witness
 import Std.Data.HashMap
 
 /-!
-# Mixed M0: the bounded cross-check (`Check`)
+# Mixed reference explorer: the bounded cross-check (`Check`)
 
 `main [mode, bound, tie, variant, k, m, fuelE, fuelO]`:
 * `count smoke|accept`: print the number of programs of the bound;

@@ -1,7 +1,7 @@
 import Mazurkiewicz.Mixed.Proof.Graph
 
 /-!
-# Mixed M1: operations on graphs
+# Mixed: operations on graphs
 
 Mirrors `Must/Ops.lean`, `Must/OpsMore.lean`, `Must/Compute.lean` (`Supp`) with the memory
 components; the coherence operations are Trust's (`Lib/ListOrder.lean`: `List.Before`,

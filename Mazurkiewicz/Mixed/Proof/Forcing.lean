@@ -3,16 +3,16 @@ import Mazurkiewicz.Mixed.Proof.Total
 import Mazurkiewicz.Must.OptimalUnique
 
 /-!
-# Mixed M2: the forcing argument (A.19) and optimality (Must's `OptimalUnique.lean`, part 2)
+# Mixed: the forcing argument (A.19) and optimality (Must's `OptimalUnique.lean`, part 2)
 
 Mirrors `Must/OptimalUnique.lean` lines 500–1342. Differences:
 * Case 1 is a non-revisit step `StepNR` (`nr` or `nrW`); the successor is identified with the
   result of `GetNext` through `Sub` (sources, outcomes, and the restricted `co`), where the `co`
-  of the events present along the path is carried by `StepSeq.co_persist` (the
+  of the events present along the path is carried by `StepSeqN.co_persist` (the
   `co`-last guard graph is never compared with `G_t`).
 * Case 2 has a receive form (`case2S`) and a read form (`case2W`); in the read form the position
   `wp` of the write is forced by `PosAgree.unique`.
-* `TauFacts.replay` is M1's `revCond_iff_replay` with the replay base `G_p` (with `co`).
+* `TauFacts.replay` is `revCond_iff_replay` with the replay base `G_p` (with `co`).
 -/
 
 set_option linter.unusedSectionVars false
@@ -24,7 +24,8 @@ namespace Mixed.Pf
 open Relation Graph Config
 
 variable {Q : Type} [DecidableEq Q] [Membership Val Q]
-variable {M : Model Q} {P : Program Q} {tie : Tie Q}
+variable {M : ModelX Q} {P : Program Q} {tie : Tie Q} {next : Graph Q → Option (Ev Q)}
+  {pend : Graph Q → Ev Q → Prop} {J : Config Q → Prop}
 
 /-! ### Generic facts -/
 
@@ -72,51 +73,53 @@ theorem Sub.eq_restrict {X G : Graph Q} (h : Sub X G) (hX : X.Supp) :
     exact (h.2 l).symm
 
 /-- `co` persistence along a segment of a path. -/
-theorem StepSeq.co_persist {c d : Config Q} {πs : List (Config Q)} (h : StepSeq M tie P c πs d)
-    (hc : c.Inv M P) {i k : ℕ} (hik : i ≤ k) (hk : k ≤ πs.length) {E : Finset (Ev Q)}
+theorem StepSeqN.co_persist (hS : SchedSel M P pend next) {c d : Config Q} {πs : List (Config Q)} (h : StepSeqN M tie next c πs d)
+    (hc : c.InvE M P) {i k : ℕ} (hik : i ≤ k) (hk : k ≤ πs.length) {E : Finset (Ev Q)}
     (hE : ∀ m, i ≤ m → m ≤ k → E ⊆ (pt c πs m).G.events) (l : Loc) :
     ((pt c πs k).G.co l).filter (fun z => decide (z ∈ E)) =
       ((pt c πs i).G.co l).filter (fun z => decide (z ∈ E)) := by
-  obtain ⟨S, hS, hm⟩ := h.segment_mem hik hk
-  refine hS.co_filter (h.pt_inv hc (by omega)) (hE i le_rfl hik) (fun d' hd' => ?_) l
+  obtain ⟨S, hS', hm⟩ := h.segment_mem hik hk
+  refine hS'.co_filter hS (h.pt_inv hS hc (by omega)) (hE i le_rfl hik) (fun d' hd' => ?_) l
   obtain ⟨m, h1, h2, rfl⟩ := hm d' hd'
   exact hE m (by omega) h2
 
 /-- The events of a configuration are in every configuration that freezes it. -/
-theorem Frozen.mem {c d : Config Q} (hc : c.Inv M P) (hd : d.Inv M P)
+theorem Frozen.mem {c d : Config Q} (hc : c.InvE M P) (hd : d.InvE M P)
     (hf : Frozen c.order.length c d) {x : Ev Q} (hx : x ∈ c.G.events) : x ∈ d.G.events :=
   (hd.mem x).mp (hf.1.subset (by rw [List.take_length]; exact (hc.mem x).mpr hx))
 
-theorem Frozen.src {c d : Config Q} (hc : c.Inv M P) (hf : Frozen c.order.length c d) {x : Ev Q}
+theorem Frozen.src {c d : Config Q} (hc : c.InvE M P) (hf : Frozen c.order.length c d) {x : Ev Q}
     (hx : x ∈ c.G.events) : d.G.rf x = c.G.rf x ∧ d.G.mrf x = c.G.mrf x ∧ d.G.nd x = c.G.nd x :=
   hf.2 x (by rw [List.take_length]; exact (hc.mem x).mpr hx)
 
 /-- A path whose configuration at `j` has the sources of `c` freezes `c` up to `j`. -/
-theorem frozen_upto (hT : TieQ9 M tie) {c d : Config Q} {πs : List (Config Q)}
-    (hc : c.Inv M P) (h : StepSeq M tie P c πs d) {j : ℕ} (hj : j ≤ πs.length)
+theorem frozen_upto (hS : SchedSel M P pend next) (hT : TieQ9E M tie)
+    {c d : Config Q} {πs : List (Config Q)}
+    (hc : c.InvE M P) (h : StepSeqN M tie next c πs d) {j : ℕ} (hj : j ≤ πs.length)
     (hfin : ∀ x ∈ c.G.events, (pt c πs j).G.rf x = c.G.rf x ∧ (pt c πs j).G.mrf x = c.G.mrf x) :
     ∀ i ≤ j, Frozen c.order.length c (pt c πs i) := by
-  have hA18 := no_revisit_of_prefix' hT hc (h.segment_take hj) hfin
+  have hA18 := no_revisit_of_prefix'N hS hT hc (h.segment_take hj) hfin
   intro i hi
   rcases Nat.eq_zero_or_pos i with rfl | hi0
   · exact frozen_refl _ c
-  · obtain ⟨h1, h2⟩ := hA18 _ (StepSeq.pt_mem_take hi0 hi hj)
+  · obtain ⟨h1, h2⟩ := hA18 _ (StepSeqN.pt_mem_take hi0 hi hj)
     refine ⟨by rwa [List.take_length], fun y hy => ?_⟩
     rw [List.take_length] at hy
     exact h2 y ((hc.mem y).mp hy)
 
 /-- Must's `next_after_frozen`: the first step is a non-revisit step adding `next(c.G)`, which
 stays right after `c` (`AfterJ`, with the sources and outcome it got at step 1). -/
-theorem next_after_frozen (hT : TieQ9 M tie) {c d : Config Q} {πs : List (Config Q)}
-    (hc : c.Inv M P) (h : StepSeq M tie P c πs d) {j : ℕ} (hj1 : 1 ≤ j) (hj : j ≤ πs.length)
+theorem next_after_frozen (hS : SchedSel M P pend next) (hT : TieQ9E M tie)
+    {c d : Config Q} {πs : List (Config Q)}
+    (hc : c.InvE M P) (h : StepSeqN M tie next c πs d) {j : ℕ} (hj1 : 1 ≤ j) (hj : j ≤ πs.length)
     (hfin : ∀ x ∈ c.G.events, (pt c πs j).G.rf x = c.G.rf x ∧ (pt c πs j).G.mrf x = c.G.mrf x)
-    {e : Ev Q} (hn : M.nextP P c.G = some e) :
-    StepNR M P c (pt c πs 1) ∧ (pt c πs 1).G.events = insert e c.G.events ∧
+    {e : Ev Q} (hn : next c.G = some e) :
+    StepNRN M next c (pt c πs 1) ∧ (pt c πs 1).G.events = insert e c.G.events ∧
       (pt c πs 1).order = c.order ++ [e] ∧
       ∀ i, 1 ≤ i → i ≤ j → AfterJ c e ((pt c πs 1).G.rf e) ((pt c πs 1).G.mrf e)
         ((pt c πs 1).G.nd e) (pt c πs i) := by
-  have hfrz := frozen_upto hT hc h hj hfin
-  have hnr : StepNR M P c (pt c πs 1) := first_step_nr hc (h.step' (i := 0) (by omega))
+  have hfrz := frozen_upto hS hT hc h hj hfin
+  have hnr : StepNRN M next c (pt c πs 1) := first_step_nr hS hc (h.step' (i := 0) (by omega))
     (fun y hy => ⟨((hfrz 1 hj1).src hc hy).1, ((hfrz 1 hj1).src hc hy).2.1⟩)
   obtain ⟨e', hn', hev, hord⟩ := hnr.facts
   have he : e' = e := Option.some.inj (hn'.symm.trans hn)
@@ -125,23 +128,25 @@ theorem next_after_frozen (hT : TieQ9 M tie) {c d : Config Q} {πs : List (Confi
   induction i, hi1 using Nat.le_induction with
   | base => exact ⟨by rw [hord], rfl, Or.inl ⟨rfl, rfl⟩⟩
   | succ i hi ih =>
-    exact after_frozen_step hc (h.step' (by omega)) (h.pt_inv hc (by omega))
+    exact after_frozen_step hS hc (h.step' (by omega)) (h.pt_inv hS hc (by omega))
       (hfrz i (by omega)) (hfrz (i + 1) hij) (ih (by omega))
 
 /-- The order-prefix part of `next_after_frozen` (Must's `prefix_next_of_frozen`). -/
-theorem prefix_next_of_frozen (hT : TieQ9 M tie) {c d : Config Q} {πs : List (Config Q)}
-    (hc : c.Inv M P) (h : StepSeq M tie P c πs d) {j : ℕ} (hj1 : 1 ≤ j) (hj : j ≤ πs.length)
+theorem prefix_next_of_frozen (hS : SchedSel M P pend next) (hT : TieQ9E M tie)
+    {c d : Config Q} {πs : List (Config Q)}
+    (hc : c.InvE M P) (h : StepSeqN M tie next c πs d) {j : ℕ} (hj1 : 1 ≤ j) (hj : j ≤ πs.length)
     (hfin : ∀ x ∈ c.G.events, (pt c πs j).G.rf x = c.G.rf x ∧ (pt c πs j).G.mrf x = c.G.mrf x)
-    {e : Ev Q} (hn : M.nextP P c.G = some e) : c.order ++ [e] <+: (pt c πs j).order :=
-  ((next_after_frozen hT hc h hj1 hj hfin hn).2.2.2 j hj1 le_rfl).1
+    {e : Ev Q} (hn : next c.G = some e) : c.order ++ [e] <+: (pt c πs j).order :=
+  ((next_after_frozen hS hT hc h hj1 hj hfin hn).2.2.2 j hj1 le_rfl).1
 
 /-! ### Case 1 -/
 
 /-- Case 1 of the forcing argument: a path from `c` that reaches a configuration containing `Gt`
 starts with the non-revisit step of `GetNext` (with its write position). -/
-theorem forced_case1 (hT : TieQ9 M tie) {c c' d : Config Q} {Gt : Graph Q} {e₁ : Ev Q}
-    {πs : List (Config Q)} (hd : CallDom M P c Gt e₁) (hs : StepNR M P c c')
-    (hpf : Pfx M P c'.G Gt) (hπ : StepSeq M tie P c πs d) {j : ℕ} (hj : j ≤ πs.length)
+theorem forced_case1 (hS : SchedSel M P pend next) (hT : TieQ9E M tie)
+    {c c' d : Config Q} {Gt : Graph Q} {e₁ : Ev Q}
+    {πs : List (Config Q)} (hd : CallDomN M P next J c Gt e₁) (hs : StepNRN M next c c')
+    (hpf : Pfx M P c'.G Gt) (hπ : StepSeqN M tie next c πs d) {j : ℕ} (hj : j ≤ πs.length)
     (hsub : Sub Gt (pt c πs j).G) : [c'] <+: πs ∧ 1 ≤ j := by
   have hc := hd.inv
   obtain ⟨e, hn, hev', hord'⟩ := hs.facts
@@ -149,7 +154,7 @@ theorem forced_case1 (hT : TieQ9 M tie) {c c' d : Config Q} {Gt : Graph Q} {e₁
   have heC' : e ∈ c'.G.events := by rw [hev']; exact Finset.mem_insert_self _ _
   have heGt : e ∈ Gt.events := hpf.events_subset heC'
   have heA : e ∉ c.G.events :=
-    hc.wf.not_mem_of_idx_eq_cnt (P.idx_of_nextEv (nextEv_of_nextP hn))
+    hc.wf.not_mem_of_idx_eq_cnt (P.idx_of_nextEv ((hS.nextEv_of_next hn).1))
   have hfin : ∀ x ∈ c.G.events, (pt c πs j).G.rf x = c.G.rf x ∧
       (pt c πs j).G.mrf x = c.G.mrf x := fun x hx' =>
     ⟨(hsub.1 x (hcGt hx')).2.1.trans (hd.pfx.rf_eq hx').symm,
@@ -158,16 +163,16 @@ theorem forced_case1 (hT : TieQ9 M tie) {c c' d : Config Q} {Gt : Graph Q} {e₁
     rcases Nat.eq_zero_or_pos j with rfl | h'
     · exact absurd (hsub.1 e heGt).1 heA
     · exact h'
-  obtain ⟨-, hev, hord, hJ⟩ := next_after_frozen hT hc hπ hj1 hj hfin hn
-  have hfrz := frozen_upto hT hc hπ hj hfin
-  have h1i := hπ.pt_inv hc (i := 1) (by omega)
-  have hjw := (hπ.pt_inv hc hj).wf
+  obtain ⟨-, hev, hord, hJ⟩ := next_after_frozen hS hT hc hπ hj1 hj hfin hn
+  have hfrz := frozen_upto hS hT hc hπ hj hfin
+  have h1i := hπ.pt_inv hS hc (i := 1) (by omega)
+  have hjw := (hπ.pt_inv hS hc hj).wf
   have hevs : (pt c πs 1).G.events = c'.G.events := hev.trans hev'.symm
   -- `c'` is contained in step 1
   have hE : ∀ m, 1 ≤ m → m ≤ j → c'.G.events ⊆ (pt c πs m).G.events := by
     intro m h1 h2 x hx
     rw [hev', Finset.mem_insert] at hx
-    have hmi := hπ.pt_inv hc (i := m) (by omega)
+    have hmi := hπ.pt_inv hS hc (i := m) (by omega)
     rcases hx with rfl | hx
     · exact (hmi.mem x).mp ((hJ m h1 h2).1.subset (by simp))
     · exact (hfrz m h2).mem hc hmi hx
@@ -202,7 +207,7 @@ theorem forced_case1 (hT : TieQ9 M tie) {c c' d : Config Q} {Gt : Graph Q} {e₁
         h3.trans ((hd.pfx.nd_eq hx).trans (hpf.nd_eq hxC').symm)⟩
   have hsub1 : Sub c'.G (pt c πs 1).G := by
     refine ⟨fun x hx => ⟨hevs ▸ hx, hval x hx⟩, fun l => ?_⟩
-    rw [← hπ.co_persist hc hj1 hj hE l, hsub.co_filter hpf.events_subset l, ← hpf.co_eq l]
+    rw [← hπ.co_persist hS hc hj1 hj hE l, hsub.co_filter hpf.events_subset l, ← hpf.co_eq l]
   have hG : c'.G = (pt c πs 1).G := by
     rw [hsub1.eq_restrict hpf.wf.supp, ← hevs, h1i.wf.restrict_self]
   have hp1 : pt c πs 1 = c' := Config.eq_of_G_order hG.symm (hord.trans hord'.symm)
@@ -216,15 +221,16 @@ theorem forced_case1 (hT : TieQ9 M tie) {c c' d : Config Q} {Gt : Graph Q} {e₁
 /-! ### Case 2: the revisit of `r₀` by `p₀` -/
 
 /-- Must's `TauFacts`, mixed: the facts at the revisit of `r₀` by `p₀` from `h`. -/
-structure TauFacts (M : Model Q) (tie : Tie Q) (P : Program Q) (c : Config Q) (Gt : Graph Q)
+structure TauFacts (M : ModelX Q) (tie : Tie Q) (P : Program Q) (next : Graph Q → Option (Ev Q))
+    (c : Config Q) (Gt : Graph Q)
     (r₀ p₀ : Ev Q) (h cτ : Config Q) : Prop where
-  next : M.nextP P h.G = some p₀
+  next : next h.G = some p₀
   guard : RevGuard tie (h.add p₀ none none none) r₀ p₀
   base : (h.add p₀ none none none).base r₀ p₀ = (prefixExt c.G Gt p₀).events
   replay : Replay tie P (prefixExt c.G Gt p₀) (r₀ :: (h.add p₀ none none none).delList r₀ p₀) h.G
   frozen : ∀ x ∈ c.G.events, h.G.rf x = c.G.rf x ∧ h.G.mrf x = c.G.mrf x
-  inv : h.Inv M P
-  hinv : (h.add p₀ none none none).Inv M P
+  inv : h.InvE M P
+  hinv : (h.add p₀ none none none).Inv Model.wfM P
   stepS : r₀.IsRecv → cτ = (h.add p₀ none none none).revisitCfgS r₀ p₀
   stepW : r₀.IsRead → ∃ x wp, p₀.IsWriteOf x ∧
     cτ = (h.add p₀ none none none).revisitCfgW r₀ p₀ wp ∧
@@ -233,9 +239,10 @@ structure TauFacts (M : Model Q) (tie : Tie Q) (P : Program Q) (c : Config Q) (G
         (keptG (h.add p₀ none none none) r₀ p₀).events)))
 
 /-- `StepX.shape` with the form of the revisit successor. -/
-theorem StepX.shape' {c c' : Config Q} (h : StepX M tie P c c') (hc : c.Inv M P) :
-    ∃ e, M.nextP P c.G = some e ∧ (AddLike c c' e ∨
-      ∃ r, AddLike c (c.add e none none none) e ∧ (c.add e none none none).Inv M P ∧
+theorem StepN.shape' (hS : SchedSel M P pend next) {c c' : Config Q} (h : StepN M tie next c c')
+    (hc : c.InvE M P) :
+    ∃ e, next c.G = some e ∧ (AddLike c c' e ∨
+      ∃ r, AddLike c (c.add e none none none) e ∧ (c.add e none none none).Inv Model.wfM P ∧
         RevGuard tie (c.add e none none none) r e ∧ RevShape (c.add e none none none) r e c' ∧
         e ∈ (c.add e none none none).G.events ∧
         (∀ r', (c.add e none none none).G.rf r' ≠ some (.snd e) ∧
@@ -246,23 +253,23 @@ theorem StepX.shape' {c c' : Config Q} (h : StepX M tie P c c') (hc : c.Inv M P)
         (r.IsRead → ∃ x wp, e.IsWriteOf x ∧ ValidPos (keptG (c.add e none none none) r e) x wp ∧
           c' = (c.add e none none none).revisitCfgW r e wp)) := by
   cases h with
-  | @nr e src msrc out h => exact ⟨e, h.1, Or.inl (addLike_add hc h.1 src msrc out)⟩
-  | @nrW e x wp hn hx _ _ => exact ⟨e, hn, Or.inl (addLike_addAt hc hn wp)⟩
-  | @revS e r hn hS hg hcons =>
-    obtain ⟨t, ht⟩ := Model.exists_nextEv_of_nextP hn
-    have hH := hc.add ht (M.ext_send _ _ hc.cons (P.idx_of_nextEv ht) hS)
+  | @nr e src msrc out h => exact ⟨e, h.1, Or.inl (addLike_addN hS hc h.1 src msrc out)⟩
+  | @nrW e x wp hn hx _ _ => exact ⟨e, hn, Or.inl (addLike_addAtN hS hc hn wp)⟩
+  | @revS e r hn hS' hg hcons =>
+    have ht := (hS.nextEv_of_next hn).1
+    have hH := invS_iff.mp (guard_invS hc ht (Or.inl hS')).1
     obtain ⟨h1, h2, h3⟩ := add_facts hc ht
-    refine ⟨e, hn, Or.inr ⟨r, addLike_add hc hn none none none, hH, hg, revShapeS hH hg hS, h1,
+    refine ⟨e, hn, Or.inr ⟨r, addLike_addN hS hc hn none none none, hH, hg, revShapeS hH hg hS', h1,
       h2, h3, fun _ => rfl, fun hRd => ?_⟩⟩
     exfalso
     rcases hg.target with ⟨hR, -⟩ | ⟨x, -, hw⟩
     · exact hRd.not_isRecv hR
-    · exact hw.isWrite.not_isSend hS
+    · exact hw.isWrite.not_isSend hS'
   | @revW e r x wp hn hx hg hv hcons =>
-    obtain ⟨t, ht⟩ := Model.exists_nextEv_of_nextP hn
-    have hH := hc.add ht (M.ext_write _ _ _ hc.cons (P.idx_of_nextEv ht) hx)
+    have ht := (hS.nextEv_of_next hn).1
+    have hH := invS_iff.mp (guard_invS hc ht (Or.inr hx.isWrite)).1
     obtain ⟨h1, h2, h3⟩ := add_facts hc ht
-    refine ⟨e, hn, Or.inr ⟨r, addLike_add hc hn none none none, hH, hg,
+    refine ⟨e, hn, Or.inr ⟨r, addLike_addN hS hc hn none none none, hH, hg,
       revShapeW hH hg hx h1 wp, h1, h2, h3, fun hR => ?_, fun _ => ⟨x, wp, hx, hv, rfl⟩⟩⟩
     exfalso
     rcases hg.target with ⟨-, hm⟩ | ⟨y, hy, -⟩
@@ -271,14 +278,15 @@ theorem StepX.shape' {c c' : Config Q} (h : StepX M tie P c c') (hc : c.Inv M P)
 
 /-- The main part of Case 2 (Must's `case2_tau` after the switching step): the replay base is
 `G_p` (with `co`), the replay, and the forced write position. -/
-theorem tau_main (hT : TieQ9 M tie) {c d : Config Q} {Gt : Graph Q} {r₀ p₀ : Ev Q}
-    {πs : List (Config Q)} (hx : Ctx M P c Gt r₀ p₀) (hπ : StepSeq M tie P c πs d) {j : ℕ}
+theorem tau_main (hS : SchedSel M P pend next) (hT : TieQ9E M tie)
+    {c d : Config Q} {Gt : Graph Q} {r₀ p₀ : Ev Q}
+    {πs : List (Config Q)} (hx : CtxN M P next J c Gt r₀ p₀) (hπ : StepSeqN M tie next c πs d) {j : ℕ}
     (hj : j ≤ πs.length) (hsub : Sub Gt (pt c πs j).G)
     (hfrz : ∀ m ≤ j, Frozen c.order.length c (pt c πs m))
     (hJ : ∀ m, 1 ≤ m → m ≤ j → c.order ++ [r₀] <+: (pt c πs m).order)
     {i : ℕ} (hi1 : 1 ≤ i) (hij : i + 1 ≤ j)
     (hA : AddLike (pt c πs i) ((pt c πs i).add p₀ none none none) p₀)
-    (hH : ((pt c πs i).add p₀ none none none).Inv M P)
+    (hH : ((pt c πs i).add p₀ none none none).Inv Model.wfM P)
     (hg : RevGuard tie ((pt c πs i).add p₀ none none none) r₀ p₀)
     (hR : RevShape ((pt c πs i).add p₀ none none none) r₀ p₀ (pt c πs (i + 1)))
     (he : p₀ ∈ ((pt c πs i).add p₀ none none none).G.events)
@@ -304,9 +312,9 @@ theorem tau_main (hT : TieQ9 M tie) {c d : Config Q} {Gt : Graph Q} {r₀ p₀ :
   have hp₀Gt := hx.p₀_mem
   have hr₀Gt := hd.mem
   have hGpGt := hx.gp_right
-  have hai := hπ.pt_inv hc (i := i) (by omega)
-  have hbi := hπ.pt_inv hc (i := i + 1) (by omega)
-  have hjw := (hπ.pt_inv hc hj).wf
+  have hai := hπ.pt_inv hS hc (i := i) (by omega)
+  have hbi := hπ.pt_inv hS hc (i := i + 1) (by omega)
+  have hjw := (hπ.pt_inv hS hc hj).wf
   set a := pt c πs i with ha
   set b := pt c πs (i + 1) with hb
   set H := a.add p₀ none none none with hHdef
@@ -319,9 +327,9 @@ theorem tau_main (hT : TieQ9 M tie) {c d : Config Q} {Gt : Graph Q} {r₀ p₀ :
         (pt c πs m).G.mrf y = b.G.mrf y ∧ (pt c πs m).G.nd y = b.G.nd y) ∧
       p₀ ∈ (pt c πs m).G.events := by
     intro m h1 h2
-    obtain ⟨S, hS⟩ := hπ.segment h1 (by omega)
-    obtain ⟨h3, h4⟩ := hS.prot_frozen hT hbi hp₀b
-    exact ⟨h3, h4, (hS.prot hT hbi hp₀b).2.1⟩
+    obtain ⟨S, hS'⟩ := hπ.segment h1 (by omega)
+    obtain ⟨h3, h4⟩ := hS'.prot_frozen hS hT hbi hp₀b
+    exact ⟨h3, h4, (hS'.prot hS hT hbi hp₀b).2.1⟩
   have hporfGt : ∀ y, b.G.porf y p₀ ↔ Gt.porf y p₀ := fun y =>
     ((hseg j hij le_rfl).1 y).trans
       ⟨fun h' => hsub.porf_of hGt hjw h' hp₀Gt, fun h' => hsub.porf_to h'⟩
@@ -373,7 +381,7 @@ theorem tau_main (hT : TieQ9 M tie) {c d : Config Q} {Gt : Graph Q} {r₀ p₀ :
   -- `G_p` is in every configuration from `a` to the end
   have hGpsub : ∀ m, i ≤ m → m ≤ j → Gp.events ⊆ (pt c πs m).G.events := by
     intro m h1 h2 x hx'
-    have hmi := hπ.pt_inv hc (i := m) (by omega)
+    have hmi := hπ.pt_inv hS hc (i := m) (by omega)
     rcases (mem_prefixExt hcGt).mp hx' with hxc | ⟨-, hxp⟩
     · exact (hfrz m h2).mem hc hmi hxc
     · have hb' := (hporfGt x).mpr hxp
@@ -424,12 +432,12 @@ theorem tau_main (hT : TieQ9 M tie) {c d : Config Q} {Gt : Graph Q} {r₀ p₀ :
             simp [this]
           rw [this, List.append_nil]
         · rfl
-      rw [hHa, ← hπ.co_persist hc (by omega) hj hGpsub l, hsub.co_filter hGpGt.events_subset l,
+      rw [hHa, ← hπ.co_persist hS hc (by omega) hj hGpsub l, hsub.co_filter hGpGt.events_subset l,
         ← hGpGt.co_eq l]
   have hgraph : H.G.restrict (H.base r₀ p₀) = Gp := by
     rw [hbase]
     exact (hGpS.eq_restrict hGpGt.wf.supp).symm
-  -- the replay (M1)
+  -- the replay (`revCond_iff_replay`)
   have hrep := ((revCond_iff_replay hT hH he hg.kinds.2.1 hread hlast hg.mem hg.kinds.1
     hg.nporf).mp hg.cond).2
   have hrem : H.G.remove {p₀} = a.G := hai.wf.remove_add hA.idx
@@ -444,7 +452,7 @@ theorem tau_main (hT : TieQ9 M tie) {c d : Config Q} {Gt : Graph Q} {r₀ p₀ :
     rfl
   have hbE : ∀ m, i + 1 ≤ m → m ≤ j → b.G.events ⊆ (pt c πs m).G.events := by
     intro m h1 h2 y hy
-    have hmi := hπ.pt_inv hc (i := m) (by omega)
+    have hmi := hπ.pt_inv hS hc (i := m) (by omega)
     obtain ⟨hyH, hyd⟩ := (hR.mem y).mp hy
     by_cases hyp : y = p₀
     · subst hyp
@@ -469,15 +477,16 @@ theorem tau_main (hT : TieQ9 M tie) {c d : Config Q} {Gt : Graph Q} {r₀ p₀ :
     have hself : (b.G.co x).filter (fun z => decide (z ∈ b.G.events)) = b.G.co x :=
       List.filter_eq_self.mpr fun z hz => by simp [hbi.wf.co_sub hz]
     have hsubb : Sub Gt (pt c πs j).G := hsub
-    rw [← hself, ← hπ.co_persist hc hij hj hbE x]
+    rw [← hself, ← hπ.co_persist hS hc hij hj hbE x]
     refine (Sub.co_filter (X := Gt) hsubb ?_ x).trans rfl
     exact hbGt
 
 /-- **Case 2 of the forcing argument** (Must's `case2_tau`). -/
-theorem case2_tau (hT : TieQ9 M tie) {c d : Config Q} {Gt : Graph Q} {r₀ p₀ : Ev Q}
-    {πs : List (Config Q)} (hx : Ctx M P c Gt r₀ p₀) (h : StepSeq M tie P c πs d) {j : ℕ}
+theorem case2_tau (hS : SchedSel M P pend next) (hT : TieQ9E M tie)
+    {c d : Config Q} {Gt : Graph Q} {r₀ p₀ : Ev Q}
+    {πs : List (Config Q)} (hx : CtxN M P next J c Gt r₀ p₀) (h : StepSeqN M tie next c πs d) {j : ℕ}
     (hj : j ≤ πs.length) (hsub : Sub Gt (pt c πs j).G) :
-    ∃ i, i < j ∧ TauFacts M tie P c Gt r₀ p₀ (pt c πs i) (pt c πs (i + 1)) := by
+    ∃ i, i < j ∧ TauFacts M tie P next c Gt r₀ p₀ (pt c πs i) (pt c πs (i + 1)) := by
   have hd := hx.dom
   have hc := hd.inv
   have hcGt : c.G.events ⊆ Gt.events := hd.pfx.events_subset
@@ -487,19 +496,19 @@ theorem case2_tau (hT : TieQ9 M tie) {c d : Config Q} {Gt : Graph Q} {r₀ p₀ 
       (pt c πs j).G.mrf x = c.G.mrf x := fun x hx' =>
     ⟨(hsub.1 x (hcGt hx')).2.1.trans (hd.pfx.rf_eq hx').symm,
       (hsub.1 x (hcGt hx')).2.2.1.trans (hd.pfx.mrf_eq hx').symm⟩
-  have hfrz := frozen_upto hT hc h hj hfin
+  have hfrz := frozen_upto hS hT hc h hj hfin
   have hj1 : 1 ≤ j := by
     rcases Nat.eq_zero_or_pos j with rfl | h'
     · exact absurd (hsub.1 r₀ hd.mem).1 hr₀c
     · exact h'
-  obtain ⟨-, hev1, -, hJ⟩ := next_after_frozen hT hc h hj1 hj hfin hd.next
+  obtain ⟨-, hev1, -, hJ⟩ := next_after_frozen hS hT hc h hj1 hj hfin hd.next
   have hJ' : ∀ m, 1 ≤ m → m ≤ j → c.order ++ [r₀] <+: (pt c πs m).order :=
     fun m h1 h2 => (hJ m h1 h2).1
   let Qp : ℕ → Prop := fun k => (pt c πs (k + 1)).G.rf r₀ = some (.snd p₀) ∨
     (pt c πs (k + 1)).G.mrf r₀ = some (.w p₀)
   have hQ0 : ¬ Qp 0 := by
     intro hq
-    have h1w := (h.pt_inv hc (i := 1) (by omega)).wf
+    have h1w := (h.pt_inv hS hc (i := 1) (by omega)).wf
     obtain ⟨hp, -, -, -, -⟩ := h1w.reads_kind hq
     rw [hev1, Finset.mem_insert] at hp
     rcases hp with hp | hp
@@ -514,8 +523,8 @@ theorem case2_tau (hT : TieQ9 M tie) {c d : Config Q} {Gt : Graph Q} {r₀ p₀ 
   obtain ⟨k, hk, hnq, hq⟩ := Must.exists_switch Qp hQ0 hQj
   refine ⟨k + 1, by omega, ?_⟩
   have hiπ : k + 1 < πs.length := by omega
-  have hai := h.pt_inv hc (i := k + 1) (by omega)
-  have hbi := h.pt_inv hc (i := k + 1 + 1) (by omega)
+  have hai := h.pt_inv hS hc (i := k + 1) (by omega)
+  have hbi := h.pt_inv hS hc (i := k + 1 + 1) (by omega)
   have hstep := h.step' hiπ
   have hr₀a : r₀ ∈ (pt c πs (k + 1)).G.events :=
     (hai.mem r₀).mp ((hJ' (k + 1) (by omega) (by omega)).subset (by simp))
@@ -523,7 +532,7 @@ theorem case2_tau (hT : TieQ9 M tie) {c d : Config Q} {Gt : Graph Q} {r₀ p₀ 
   have hfr : ∀ x ∈ c.G.events, (pt c πs (k + 1)).G.rf x = c.G.rf x ∧
       (pt c πs (k + 1)).G.mrf x = c.G.mrf x := fun x hx' =>
     ⟨((hfrz (k + 1) (by omega)).src hc hx').1, ((hfrz (k + 1) (by omega)).src hc hx').2.1⟩
-  obtain ⟨e', hn', hA | ⟨r', hA, hH, hg, hR, he, hread, hlast, hSf, hWf⟩⟩ := hstep.shape' hai
+  obtain ⟨e', hn', hA | ⟨r', hA, hH, hg, hR, he, hread, hlast, hSf, hWf⟩⟩ := hstep.shape' hS hai
   · exfalso
     have hr₀e : r₀ ≠ e' := fun h' => hA.nmem (h' ▸ hr₀a)
     obtain ⟨h1, h2, -⟩ := hA.src r₀ hr₀e
@@ -543,7 +552,7 @@ theorem case2_tau (hT : TieQ9 M tie) {c d : Config Q} {Gt : Graph Q} {r₀ p₀ 
       · exact Or.inl ⟨(hbi.wf.rf_some hq).1, hq⟩
       · exact Or.inr ⟨(hbi.wf.mrf_some hq).1, hq⟩
     subst hep
-    obtain ⟨hbase, hrep, hpos⟩ := tau_main hT hx h hj hsub hfrz hJ' (i := k + 1) (by omega)
+    obtain ⟨hbase, hrep, hpos⟩ := tau_main hS hT hx h hj hsub hfrz hJ' (i := k + 1) (by omega)
       (by omega) hA hH hg hR he hread hlast
     refine ⟨hn', hg, hbase, hrep, hfr, hai, hH, hSf, fun hRd => ?_⟩
     obtain ⟨x, wp, hW, hv, hbeq⟩ := hWf hRd
@@ -552,8 +561,9 @@ theorem case2_tau (hT : TieQ9 M tie) {c d : Config Q} {Gt : Graph Q} {r₀ p₀ 
 /-! ### Helpers for the loop (Must's `sub_of_tau`, `prefix_delList`, `loopInv_mem_iff`) -/
 
 /-- A deferred list that is a prefix of `r₀ :: Deleted` gives a target contained in `h`. -/
-theorem sub_of_tau (hT : TieQ9 M tie) {c₀ : Config Q} {Gt : Graph Q} {r₀ p₀ : Ev Q}
-    {h cτ : Config Q} (hx : Ctx M P c₀ Gt r₀ p₀) (tau : TauFacts M tie P c₀ Gt r₀ p₀ h cτ)
+theorem sub_of_tau (hT : TieQ9E M tie)
+    {c₀ : Config Q} {Gt : Graph Q} {r₀ p₀ : Ev Q}
+    {h cτ : Config Q} (hx : CtxN M P next J c₀ Gt r₀ p₀) (tau : TauFacts M tie P next c₀ Gt r₀ p₀ h cτ)
     {A' : List (Ev Q)} {X' : Graph Q}
     (hX' : maxCompletion tie P (prefixExt c₀.G Gt p₀) A' = some X')
     (hpre : A' <+: r₀ :: (h.add p₀ none none none).delList r₀ p₀) : Sub X' h.G := by
@@ -562,15 +572,15 @@ theorem sub_of_tau (hT : TieQ9 M tie) {c₀ : Config Q} {Gt : Graph Q} {r₀ p�
   rw [← hL] at hrep
   obtain ⟨Z, h1, h2⟩ := Replay.split hrep
   have hGp := hx.gp_right
-  have hZ : Z = X' := replay_det hT hGp.cons h1 (maxCompletion_replay hX')
+  have hZ : Z = X' := replay_detN hT hGp.wf h1 (maxCompletion_replay hX')
   subst hZ
-  have hZp := h1.pfx hT hGp.cons hGp.exec
-  exact (h2.pfx hT hZp.cons' hZp.exec').sub
+  obtain ⟨hZw, hZE, -⟩ := Replay.pre hT hGp.wf hGp.exec h1
+  exact (Replay.pre hT hZw hZE h2).2.2.sub tau.inv.wf.supp
 
 /-- A deferred list is a prefix of `r₀ :: Deleted` when it is the filter of a prefix `L` of the
 order of `h` by membership in `Deleted ∪ {r₀}`. -/
 theorem prefix_delList {c₀ : Config Q} {Gt : Graph Q} {r₀ p₀ : Ev Q} {h cτ : Config Q}
-    (hx : Ctx M P c₀ Gt r₀ p₀) (tau : TauFacts M tie P c₀ Gt r₀ p₀ h cτ)
+    (hx : CtxN M P next J c₀ Gt r₀ p₀) (tau : TauFacts M tie P next c₀ Gt r₀ p₀ h cτ)
     {L A' : List (Ev Q)} (hL : L <+: h.order)
     (hiff : ∀ x ∈ L, x ∈ insert r₀ ((h.add p₀ none none none).del r₀ p₀) ↔ x ∈ A')
     (hfilt : L.filter (fun x => decide (x ∈ A')) = A') :
@@ -590,8 +600,8 @@ theorem prefix_delList {c₀ : Config Q} {Gt : Graph Q} {r₀ p₀ : Ev Q} {h c�
 /-- Membership in `Deleted ∪ {r₀}` of an event of a loop state is membership in the deferred
 list. -/
 theorem loopInv_mem_iff {c₀ : Config Q} {Gt : Graph Q} {r₀ p₀ : Ev Q} {c h cτ : Config Q}
-    {A : List (Ev Q)} {X : Graph Q} (hx : Ctx M P c₀ Gt r₀ p₀)
-    (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) (tau : TauFacts M tie P c₀ Gt r₀ p₀ h cτ)
+    {A : List (Ev Q)} {X : Graph Q} (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) (tau : TauFacts M tie P next c₀ Gt r₀ p₀ h cτ)
     (hch : c.order <+: h.order) {x : Ev Q} (hxc : x ∈ c.order) :
     x ∈ insert r₀ ((h.add p₀ none none none).del r₀ p₀) ↔ x ∈ A := by
   have hxH : x ∈ (h.add p₀ none none none).G.events :=
@@ -608,7 +618,7 @@ theorem loopInv_mem_iff {c₀ : Config Q} {Gt : Graph Q} {r₀ p₀ : Ev Q} {c h
 
 /-- The same for the first state of the loop, `c₀` with `A = []`. -/
 theorem init_mem_iff {c₀ : Config Q} {Gt : Graph Q} {r₀ p₀ : Ev Q} {h cτ : Config Q}
-    (hx : Ctx M P c₀ Gt r₀ p₀) (tau : TauFacts M tie P c₀ Gt r₀ p₀ h cτ)
+    (hx : CtxN M P next J c₀ Gt r₀ p₀) (tau : TauFacts M tie P next c₀ Gt r₀ p₀ h cτ)
     (hch : c₀.order <+: h.order) {x : Ev Q} (hxc : x ∈ c₀.order) :
     x ∈ insert r₀ ((h.add p₀ none none none).del r₀ p₀) ↔ x ∈ ([] : List (Ev Q)) := by
   have hxH : x ∈ (h.add p₀ none none none).G.events :=
@@ -620,42 +630,45 @@ theorem init_mem_iff {c₀ : Config Q} {Gt : Graph Q} {r₀ p₀ : Ev Q} {h cτ 
 /-! ### The forcing argument -/
 
 /-- Must's `ForcedCall`. -/
-def ForcedCall (M : Model Q) (tie : Tie Q) (P : Program Q) (c : Config Q) (Gt : Graph Q)
+def ForcedCall (M : ModelX Q) (tie : Tie Q) (P : Program Q) (next : Graph Q → Option (Ev Q))
+    (J : Config Q → Prop) (c : Config Q) (Gt : Graph Q)
     (S : List (Config Q)) : Prop :=
-  ∀ (πs : List (Config Q)) (d : Config Q), StepSeq M tie P c πs d →
+  ∀ (πs : List (Config Q)) (d : Config Q), StepSeqN M tie next c πs d →
     ∀ j ≤ πs.length, Sub Gt (pt c πs j).G → S <+: πs ∧ S.length ≤ j
 
 /-- Must's `ForcedLoop` (the frozen hypothesis with memory sources). -/
-def ForcedLoop (M : Model Q) (tie : Tie Q) (P : Program Q) (Gp : Graph Q) (p₀ : Ev Q)
+def ForcedLoop (M : ModelX Q) (tie : Tie Q) (P : Program Q) (next : Graph Q → Option (Ev Q))
+    (J : Config Q → Prop) (Gp : Graph Q) (p₀ : Ev Q)
     (c : Config Q) (A : List (Ev Q)) (S : List (Config Q)) (cL : Config Q) : Prop :=
-  ∀ (c₀ : Config Q) (Gt : Graph Q) (r₀ : Ev Q), Ctx M P c₀ Gt r₀ p₀ →
+  ∀ (c₀ : Config Q) (Gt : Graph Q) (r₀ : Ev Q), CtxN M P next J c₀ Gt r₀ p₀ →
     Gp = prefixExt c₀.G Gt p₀ →
-    ((A = [] ∧ c = c₀) ∨ ∃ X, LoopInv M tie P c₀ Gt r₀ p₀ c A X) →
-    ∀ (πs : List (Config Q)) (d : Config Q), StepSeq M tie P c πs d →
-    ∀ jh < πs.length, TauFacts M tie P c₀ Gt r₀ p₀ (pt c πs jh) (pt c πs (jh + 1)) →
+    ((A = [] ∧ c = c₀) ∨ ∃ X, LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) →
+    ∀ (πs : List (Config Q)) (d : Config Q), StepSeqN M tie next c πs d →
+    ∀ jh < πs.length, TauFacts M tie P next c₀ Gt r₀ p₀ (pt c πs jh) (pt c πs (jh + 1)) →
       (∀ x ∈ c.G.events, (pt c πs jh).G.rf x = c.G.rf x ∧ (pt c πs jh).G.mrf x = c.G.mrf x) →
       S = πs.take jh ∧ cL = pt c πs jh
 
 /-- Must's `Forced`. -/
-def Forced (M : Model Q) (tie : Tie Q) (P : Program Q) :
+def Forced (M : ModelX Q) (tie : Tie Q) (P : Program Q) (next : Graph Q → Option (Ev Q))
+    (J : Config Q → Prop) :
     Task Q → List (Config Q) → Config Q → Prop
-  | .call c Gt, S, _ => ∀ e, CallDom M P c Gt e → ForcedCall M tie P c Gt S
-  | .loop Gp p₀ c A, S, cL => ForcedLoop M tie P Gp p₀ c A S cL
+  | .call c Gt, S, _ => ∀ e, CallDomN M P next J c Gt e → ForcedCall M tie P next J c Gt S
+  | .loop Gp p₀ c A, S, cL => ForcedLoop M tie P next J Gp p₀ c A S cL
 
 /-- Must's `loop_continue`. -/
 theorem loop_continue {c₀ : Config Q} {Gt : Graph Q} {r₀ p₀ : Ev Q} {c c₁ c₂ d : Config Q}
-    {A' : List (Ev Q)} {X : Graph Q} {S₁ S₂ πs : List (Config Q)} (hx : Ctx M P c₀ Gt r₀ p₀)
-    (hπ : StepSeq M tie P c (S₁ ++ πs) d) (hpath : StepSeq M tie P c S₁ c₁)
-    (hpfx : Pfx M P c₁.G X) (hI₁ : LoopInv M tie P c₀ Gt r₀ p₀ c₁ A' X)
+    {A' : List (Ev Q)} {X : Graph Q} {S₁ S₂ πs : List (Config Q)} (hx : CtxN M P next J c₀ Gt r₀ p₀)
+    (hπ : StepSeqN M tie next c (S₁ ++ πs) d) (hpath : StepSeqN M tie next c S₁ c₁)
+    (hpfx : Pfx M P c₁.G X) (hI₁ : LoopInvN M tie P J c₀ Gt r₀ p₀ c₁ A' X)
     {jh : ℕ} (hl : S₁.length ≤ jh) (hjh : jh < (S₁ ++ πs).length)
-    (tau : TauFacts M tie P c₀ Gt r₀ p₀ (pt c (S₁ ++ πs) jh) (pt c (S₁ ++ πs) (jh + 1)))
+    (tau : TauFacts M tie P next c₀ Gt r₀ p₀ (pt c (S₁ ++ πs) jh) (pt c (S₁ ++ πs) (jh + 1)))
     (hsubX : Sub X (pt c (S₁ ++ πs) jh).G)
-    (ih₂ : ForcedLoop M tie P (prefixExt c₀.G Gt p₀) p₀ c₁ A' S₂ c₂) :
+    (ih₂ : ForcedLoop M tie P next J (prefixExt c₀.G Gt p₀) p₀ c₁ A' S₂ c₂) :
     S₁ ++ S₂ = (S₁ ++ πs).take jh ∧ c₂ = pt c (S₁ ++ πs) jh := by
   have hc₁ : pt c (S₁ ++ πs) S₁.length = c₁ := by
     rw [pt_eq (by simp)]
     exact hpath.getElem_of_prefix (List.prefix_append _ _)
-  have hπ' : StepSeq M tie P c₁ πs d := by
+  have hπ' : StepSeqN M tie next c₁ πs d := by
     have := hπ.drop (i := S₁.length) (by simp)
     rw [← pt_eq (by simp), hc₁] at this
     simpa using this
@@ -674,9 +687,9 @@ theorem loop_continue {c₀ : Config Q} {Gt : Graph Q} {r₀ p₀ : Ev Q} {c c�
     Nat.add_sub_cancel_left]
 
 /-- The event added by a step is in the successor. -/
-theorem StepX.next_mem {a b : Config Q} {e : Ev Q} (h : StepX M tie P a b) (ha : a.Inv M P)
-    (hn : M.nextP P a.G = some e) : e ∈ b.G.events := by
-  obtain ⟨e', hn', hA | ⟨r, -, -, -, hR, he, -⟩⟩ := h.shape ha
+theorem StepN.next_mem (hS : SchedSel M P pend next) {a b : Config Q} {e : Ev Q} (h : StepN M tie next a b) (ha : a.InvE M P)
+    (hn : next a.G = some e) : e ∈ b.G.events := by
+  obtain ⟨e', hn', hA | ⟨r, -, -, -, hR, he, -⟩⟩ := h.shape hS ha
   · cases Option.some.inj (hn.symm.trans hn')
     rw [hA.events]
     exact Finset.mem_insert_self _ _
@@ -686,26 +699,27 @@ theorem StepX.next_mem {a b : Config Q} {e : Ev Q} (h : StepX M tie P a b) (ha :
 /-- **The forcing theorem** (Must's `getNext_forced`, A.19), mixed: every derivation of
 Algorithm 2 is forced, including the write position of a non-revisit write (Case 1) and of a
 revisiting write (`case2W`). -/
-theorem getNext_forced (hT : TieQ9 M tie) {n : ℕ} (hb : P.Bounded n) {t : Task Q}
-    {S : List (Config Q)} {cL : Config Q} (h : GetNext M tie P t S cL) : Forced M tie P t S cL := by
+theorem getNext_forced (hS : SchedSel M P pend next) (hJp : JPres M tie P next J)
+    (hD : DeferCons M tie P next J) (hT : TieQ9E M tie) {n : ℕ} (hb : P.Bounded n) {t : Task Q}
+    {S : List (Config Q)} {cL : Config Q} (h : GetNextN M tie P next t S cL) : Forced M tie P next J t S cL := by
   induction h with
   | @case1 c c' Gt hs hpf =>
     intro e₁ hd πs d hπ j hj hsub
-    obtain ⟨h1, h2⟩ := forced_case1 hT hd hs hpf hπ hj hsub
+    obtain ⟨h1, h2⟩ := forced_case1 hS hT hd hs hpf hπ hj hsub
     exact ⟨h1, by simpa using h2⟩
   | @case2S c Gt r₀ s₀ S c₁ hn hnt hR hs hloop ih =>
     intro e₁ hd πs d hπ j hj hsub
     have he₁ : e₁ = r₀ := Option.some.inj (hd.next.symm.trans hn)
     subst he₁
     have hs₀c : s₀ ∉ c.G.events := fun h' => hnt (by
-      obtain ⟨c', h1, -, -, h4⟩ := next_prefix_case1X hd.pfx hn hd.mem
+      obtain ⟨c', h1, -, -, h4⟩ := next_prefix_case1X (hS) hd.pfx hn hd.mem
         (fun s hs' => by rw [hs] at hs'; cases hs'; exact h')
         (fun w hw => absurd hR (hd.pfx.wf'.mrf_some hw).2.not_isRecv)
       exact ⟨c', h1, h4⟩)
-    have hx : Ctx M P c Gt e₁ s₀ := ⟨hd, Or.inl hs, hs₀c⟩
-    obtain ⟨i, hij, tau⟩ := case2_tau hT hx hπ hj hsub
+    have hx : CtxN M P next J c Gt e₁ s₀ := ⟨hd, Or.inl hs, hs₀c⟩
+    obtain ⟨i, hij, tau⟩ := case2_tau hS hT hx hπ hj hsub
     have hiπ : i < πs.length := by omega
-    have ih' : ForcedLoop M tie P (prefixExt c.G Gt s₀) s₀ c [] S c₁ := ih
+    have ih' : ForcedLoop M tie P next J (prefixExt c.G Gt s₀) s₀ c [] S c₁ := ih
     obtain ⟨h1, h2⟩ := ih' c Gt e₁ hx rfl (Or.inl ⟨rfl, rfl⟩) πs d hπ i hiπ tau tau.frozen
     subst h1 h2
     rw [← tau.stepS hR, take_succ_pt hiπ]
@@ -715,14 +729,14 @@ theorem getNext_forced (hT : TieQ9 M tie) {n : ℕ} (hb : P.Bounded n) {t : Task
     have he₁ : e₁ = r₀ := Option.some.inj (hd.next.symm.trans hn)
     subst he₁
     have hw₀c : w₀ ∉ c.G.events := fun h' => hnt (by
-      obtain ⟨c', h1, -, -, h4⟩ := next_prefix_case1X hd.pfx hn hd.mem
+      obtain ⟨c', h1, -, -, h4⟩ := next_prefix_case1X (hS) hd.pfx hn hd.mem
         (fun s hs' => absurd (hd.pfx.wf'.rf_some hs').2 hRd.not_isRecv)
         (fun w hw => by rw [hs] at hw; cases hw; exact h')
       exact ⟨c', h1, h4⟩)
-    have hx : Ctx M P c Gt e₁ w₀ := ⟨hd, Or.inr hs, hw₀c⟩
-    obtain ⟨i, hij, tau⟩ := case2_tau hT hx hπ hj hsub
+    have hx : CtxN M P next J c Gt e₁ w₀ := ⟨hd, Or.inr hs, hw₀c⟩
+    obtain ⟨i, hij, tau⟩ := case2_tau hS hT hx hπ hj hsub
     have hiπ : i < πs.length := by omega
-    have ih' : ForcedLoop M tie P (prefixExt c.G Gt w₀) w₀ c [] S c₁ := ih
+    have ih' : ForcedLoop M tie P next J (prefixExt c.G Gt w₀) w₀ c [] S c₁ := ih
     obtain ⟨h1, h2⟩ := ih' c Gt e₁ hx rfl (Or.inl ⟨rfl, rfl⟩) πs d hπ i hiπ tau tau.frozen
     subst h1 h2
     obtain ⟨x', wp', hW', hbeq, hpa'⟩ := tau.stepW hRd
@@ -737,7 +751,7 @@ theorem getNext_forced (hT : TieQ9 M tie) {n : ℕ} (hb : P.Bounded n) {t : Task
     subst hGp
     rcases hst with ⟨-, rfl⟩ | ⟨X, hI⟩
     · exact absurd (Option.some.inj (hx.dom.next.symm.trans hn)) (Ne.symm hx.p₀_ne_r₀)
-    have hcX := hI.eq_of_brk hT hx hn
+    have hcX := hI.eq_of_brk hS hT hx hn
     have hGpc : (prefixExt c₀.G Gt p₀).events ⊆ c.G.events := by
       rw [hcX]
       exact (hI.gp_pfx hT hx).events_subset
@@ -747,10 +761,10 @@ theorem getNext_forced (hT : TieQ9 M tie) {n : ℕ} (hb : P.Bounded n) {t : Task
       rcases Nat.eq_zero_or_pos jh with rfl | h'
       · exact (hne ⟨by simp, rfl⟩).elim
       · exact h'
-    have hA18 := no_revisit_of_prefix' hT hc (hπ.segment_take hjh.le) hfrz
-    have hs₁ : p₀ ∈ (pt c πs 1).G.events := (hπ.step' (i := 0) (by omega)).next_mem hc hn
+    have hA18 := no_revisit_of_prefix'N hS hT hc (hπ.segment_take hjh.le) hfrz
+    have hs₁ : p₀ ∈ (pt c πs 1).G.events := (hπ.step' (i := 0) (by omega)).next_mem hS hc hn
     have hsh : p₀ ∉ (pt c πs jh).G.events :=
-      tau.inv.wf.not_mem_of_idx_eq_cnt (P.idx_of_nextEv (nextEv_of_nextP tau.next))
+      tau.inv.wf.not_mem_of_idx_eq_cnt (P.idx_of_nextEv ((hS.nextEv_of_next tau.next).1))
     let Qp : ℕ → Prop := fun k => p₀ ∉ (pt c πs (k + 1)).G.events
     have hQ0 : ¬ Qp 0 := fun h' => h' hs₁
     have hQj : Qp (jh - 1) := by
@@ -760,20 +774,20 @@ theorem getNext_forced (hT : TieQ9 M tie) {n : ℕ} (hb : P.Bounded n) {t : Task
     obtain ⟨k, hk, hnq, hq⟩ := Must.exists_switch Qp hQ0 hQj
     simp only [Qp, not_not] at hnq hq
     have hkπ : k + 1 < πs.length := by omega
-    have hai := hπ.pt_inv hc (i := k + 1) (by omega)
-    have hbi := hπ.pt_inv hc (i := k + 1 + 1) (by omega)
+    have hai := hπ.pt_inv hS hc (i := k + 1) (by omega)
+    have hbi := hπ.pt_inv hS hc (i := k + 1 + 1) (by omega)
     have hstep := hπ.step' hkπ
     obtain ⟨S₂, hS₂⟩ := hπ.segment (i := k + 1 + 1) (k := jh) (by omega) hjh.le
     have hck : c.order <+: (pt c πs (k + 1)).order :=
-      (hA18 _ (StepSeq.pt_mem_take (by omega) (by omega) hjh.le)).1
-    obtain ⟨e', -, hA | ⟨r', hA, hH, hg, hR, -, -, -⟩⟩ := hstep.shape hai
+      (hA18 _ (StepSeqN.pt_mem_take (by omega) (by omega) hjh.le)).1
+    obtain ⟨e', -, hA | ⟨r', hA, hH, hg, hR, -, -, -⟩⟩ := hstep.shape hS hai
     · rw [hA.events] at hq
       exact hq (Finset.mem_insert_of_mem hnq)
     · have hprot : (pt c πs (k + 1 + 1)).Prot e' := ⟨e', r', .refl, hR.bwRead hH hg⟩
-      obtain ⟨-, he'h, hph⟩ := hS₂.prot hT hbi hprot
-      obtain ⟨t₂, ht₂⟩ := Model.exists_nextEv_of_nextP tau.next
+      obtain ⟨-, he'h, hph⟩ := hS₂.prot hS hT hbi hprot
+      have ht₂ := (hS.nextEv_of_next tau.next).1
       obtain ⟨-, hreadj, -⟩ := add_facts tau.inv ht₂
-      have hphH := (addLike_add tau.inv tau.next none none none).prot tau.inv hph
+      have hphH := (addLike_addN hS tau.inv tau.next none none none).prot tau.inv hph
       have hnd := prot_not_del tau.hinv tau.guard hreadj hphH
       have hne'r : e' ≠ r₀ := fun h' => not_prot_r tau.hinv tau.guard hreadj (h' ▸ hphH)
       have he'base : e' ∈ ((pt c πs jh).add p₀ none none none).base r₀ p₀ :=
@@ -790,68 +804,67 @@ theorem getNext_forced (hT : TieQ9 M tie) {n : ℕ} (hb : P.Bounded n) {t : Task
     have hX₀ : X₀ = X := Option.some.inj (hI.mc.symm.trans hX)
     subst hX₀
     have hc := hI.inv
-    have hdom : CallDom M P c X₀ e := ⟨hc, hI.pfx, hn, (hI.gp_pfx hT hx).events_subset heGp⟩
+    have hdom : CallDomN M P next J c X₀ e := ⟨hc, hI.pfx, hn, (hI.gp_pfx hT hx).events_subset heGp, hI.good, (hS.nextEv_of_next hn).1⟩
     have hjh1 : 1 ≤ jh := by
       rcases Nat.eq_zero_or_pos jh with rfl | h'
       · exact absurd (Option.some.inj (hn.symm.trans tau.next)) hne
       · exact h'
-    have hcpre := prefix_next_of_frozen hT hc hπ hjh1 hjh.le hfrz hn
+    have hcpre := prefix_next_of_frozen hS hT hc hπ hjh1 hjh.le hfrz hn
     have hcpre' : c.order <+: (pt c πs jh).order := (List.prefix_append _ _).trans hcpre
     have hsubX : Sub X₀ (pt c πs jh).G :=
       sub_of_tau hT hx tau hX (prefix_delList hx tau hcpre'
         (fun x hxc => loopInv_mem_iff hx hI tau hcpre' hxc) hI.filt)
-    have ih₁' : ForcedCall M tie P c X₀ S₁ := ih₁ e hdom
+    have ih₁' : ForcedCall M tie P next J c X₀ S₁ := ih₁ e hdom
     obtain ⟨⟨πs', rfl⟩, hl₁⟩ := ih₁' πs d hπ jh hjh.le hsubX
-    have hspec := getNext_specX hT hb hdom h₁
-    have hI₁ : LoopInv M tie P c₀ Gt r₀ p₀ c₁ A X₀ :=
-      loopInv_of_call hx hc hI.nodup hI.sub hI.disj hI.filt hI.base
+    have hspec := getNext_specN hS hJp hD hT hb hdom h₁
+    have hI₁ : LoopInvN M tie P J c₀ Gt r₀ p₀ c₁ A X₀ :=
+      loopInvN_of_call hS hJp hx hc hI.good hI.nodup hI.sub hI.disj hI.filt hI.base
         (hI.ord.trans (List.prefix_append _ _)) hn (Or.inl ⟨rfl, heGp⟩) hI.head
         (fun h' => hI.np₀ (hI.sub _ h')) hI.mc hspec
     exact loop_continue hx hπ hspec.path hspec.pfx hI₁ hl₁ hjh tau hsubX ih₂
   | @defer Gp p₀ c A e X S₁ c₁ S₂ c₂ hn hnt hX h₁ h₂ ih₁ ih₂ =>
     intro c₀ Gt r₀ hx hGp hst πs d hπ jh hjh tau hfrz
     subst hGp
-    have hGp := hx.gp_right
-    have hGpX : Pfx M P (prefixExt c₀.G Gt p₀) X := maxCompletion_pfx hT hGp.cons hGp.exec hX
     have heX : e ∈ X.events := by
       rw [(maxCompletion_replay hX).events]
       simp
-    obtain ⟨hc, heGp, hes, hcX, hmem, hfilt0, hI₁⟩ : c.Inv M P ∧
+    obtain ⟨hc, hJc, heGp, hes, hcX, hmem, hfilt0, hI₁⟩ : c.InvE M P ∧ J c ∧
         e ∉ (prefixExt c₀.G Gt p₀).events ∧ e ≠ p₀ ∧ Pfx M P c.G X ∧
         (∀ x, c.order <+: (pt c πs jh).order → x ∈ c.order →
           (x ∈ insert r₀ (((pt c πs jh).add p₀ none none none).del r₀ p₀) ↔ x ∈ A)) ∧
         c.order.filter (fun x => decide (x ∈ A)) = A ∧
-        (∀ (hspec : CallSpec M tie P c X e S₁ c₁),
-          LoopInv M tie P c₀ Gt r₀ p₀ c₁ (A ++ [e]) X) := by
+        (∀ (hspec : CallSpecN M tie P next c X e S₁ c₁),
+          LoopInvN M tie P J c₀ Gt r₀ p₀ c₁ (A ++ [e]) X) := by
       rcases hst with ⟨rfl, rfl⟩ | ⟨X₀, hI⟩
       · have he : e = r₀ := Option.some.inj (hn.symm.trans hx.dom.next)
         subst he
-        refine ⟨hx.dom.inv, hx.r₀_not_mem, Ne.symm hx.p₀_ne_r₀, hx.gp_left.trans hGpX,
+        refine ⟨hx.dom.inv, hx.dom.good, hx.r₀_not_mem, Ne.symm hx.p₀_ne_r₀,
+          hx.gp_left.trans (hx.first_defer hS hT hX),
           fun x hch hxc => init_mem_iff hx tau hch hxc, by simp, fun hspec => ?_⟩
-        exact loopInv_of_call hx hx.dom.inv List.nodup_nil (by simp) (by simp) (by simp)
+        exact loopInvN_of_call hS hJp hx hx.dom.inv hx.dom.good List.nodup_nil (by simp) (by simp) (by simp)
           hx.dom.inv.wf.isPrefixOf_refl (List.prefix_refl _) hn (Or.inr ⟨rfl, hx.r₀_not_mem⟩)
           ⟨[], rfl⟩ (by simpa using hx.p₀_ne_r₀) hX hspec
-      · obtain ⟨h1, h2, -, Y, hY, hXY, -⟩ := hI.defer_facts hT hx hn hnt
+      · obtain ⟨h1, h2, -, Y, hY, hXY, -⟩ := hI.defer_facts hS hD hT hx hn hnt
         have hYX : Y = X := Option.some.inj (hY.symm.trans hX)
         subst hYX
         obtain ⟨A'', hA''⟩ := hI.head
-        refine ⟨hI.inv, h1, h2, hI.pfx.trans hXY,
+        refine ⟨hI.inv, hI.good, h1, h2, hI.pfx.trans hXY,
           fun x hch hxc => loopInv_mem_iff hx hI tau hch hxc, hI.filt, fun hspec => ?_⟩
-        exact loopInv_of_call hx hI.inv hI.nodup hI.sub hI.disj hI.filt hI.base
+        exact loopInvN_of_call hS hJp hx hI.inv hI.good hI.nodup hI.sub hI.disj hI.filt hI.base
           (hI.ord.trans (List.prefix_append _ _)) hn (Or.inr ⟨rfl, h1⟩)
           ⟨A'' ++ [e], by rw [hA'']; rfl⟩
           (by
             rw [List.mem_append, List.mem_singleton, not_or]
             exact ⟨fun h' => hI.np₀ (hI.sub _ h'), fun h' => h2 h'.symm⟩) hX hspec
-    have hdom : CallDom M P c X e := ⟨hc, hcX, hn, heX⟩
+    have hdom : CallDomN M P next J c X e := ⟨hc, hcX, hn, heX, hJc, (hS.nextEv_of_next hn).1⟩
     have hjh1 : 1 ≤ jh := by
       rcases Nat.eq_zero_or_pos jh with rfl | h'
       · exact absurd (Option.some.inj (hn.symm.trans tau.next)) hes
       · exact h'
-    have hcpre := prefix_next_of_frozen hT hc hπ hjh1 hjh.le hfrz hn
+    have hcpre := prefix_next_of_frozen hS hT hc hπ hjh1 hjh.le hfrz hn
     have hcpre' : c.order <+: (pt c πs jh).order := (List.prefix_append _ _).trans hcpre
     have heo : e ∉ c.order := fun h' => (hc.wf.not_mem_of_idx_eq_cnt
-      (P.idx_of_nextEv (nextEv_of_nextP hn))) ((hc.mem e).mp h')
+      (P.idx_of_nextEv ((hS.nextEv_of_next hn).1))) ((hc.mem e).mp h')
     have hiff : ∀ x ∈ c.order ++ [e],
         x ∈ insert r₀ (((pt c πs jh).add p₀ none none none).del r₀ p₀) ↔ x ∈ A ++ [e] := by
       intro x hx'
@@ -876,16 +889,16 @@ theorem getNext_forced (hT : TieQ9 M tie) {n : ℕ} (hb : P.Bounded n) {t : Task
       simp
     have hsubX : Sub X (pt c πs jh).G :=
       sub_of_tau hT hx tau hX (prefix_delList hx tau hcpre hiff hfilt)
-    have ih₁' : ForcedCall M tie P c X S₁ := ih₁ e hdom
+    have ih₁' : ForcedCall M tie P next J c X S₁ := ih₁ e hdom
     obtain ⟨⟨πs', rfl⟩, hl₁⟩ := ih₁' πs d hπ jh hjh.le hsubX
-    have hspec := getNext_specX hT hb hdom h₁
+    have hspec := getNext_specN hS hJp hD hT hb hdom h₁
     exact loop_continue hx hπ hspec.path hspec.pfx (hI₁ hspec) hl₁ hjh tau hsubX ih₂
 
 /-! ### Optimality -/
 
 /-- The next event of a configuration with a step. -/
-theorem StepX.exists_next {a b : Config Q} (h : StepX M tie P a b) :
-    ∃ e, M.nextP P a.G = some e := by
+theorem StepN.exists_next {a b : Config Q} (h : StepN M tie next a b) :
+    ∃ e, next a.G = some e := by
   cases h with
   | nr h => exact ⟨_, h.1⟩
   | nrW hn _ _ _ => exact ⟨_, hn⟩
@@ -893,31 +906,33 @@ theorem StepX.exists_next {a b : Config Q} (h : StepX M tie P a b) :
   | revW hn _ _ _ _ => exact ⟨_, hn⟩
 
 /-- A nonempty sequence of algorithmic steps never returns to the graph it started from. -/
-theorem StepSeq.eq_nil_of_graph_eq (hT : TieQ9 M tie) {c d : Config Q} {πs : List (Config Q)}
-    (hc : c.Inv M P) (h : StepSeq M tie P c πs d) (hG : d.G = c.G) : πs = [] := by
+theorem StepSeqN.eq_nil_of_graph_eq (hS : SchedSel M P pend next) (hT : TieQ9E M tie)
+    {c d : Config Q} {πs : List (Config Q)}
+    (hc : c.InvE M P) (h : StepSeqN M tie next c πs d) (hG : d.G = c.G) : πs = [] := by
   by_contra hne
   have hlen : 1 ≤ πs.length := List.length_pos_iff.mpr hne
   have hd : pt c πs πs.length = d := h.pt_last
   obtain ⟨e, hn⟩ := (h.step' (i := 0) (by omega)).exists_next
-  have hpre := prefix_next_of_frozen hT hc h hlen le_rfl
+  have hpre := prefix_next_of_frozen hS hT hc h hlen le_rfl
     (fun x _ => by rw [hd, hG]; exact ⟨rfl, rfl⟩) hn
   rw [hd] at hpre
-  have hed : e ∈ d.G.events := ((h.inv hc).1.mem e).mp (hpre.subset (by simp))
+  have hed : e ∈ d.G.events := ((StepSeqN.invE hS h hc).1.mem e).mp (hpre.subset (by simp))
   rw [hG] at hed
-  exact hc.wf.not_mem_of_idx_eq_cnt (P.idx_of_nextEv (nextEv_of_nextP hn)) hed
+  exact hc.wf.not_mem_of_idx_eq_cnt (P.idx_of_nextEv ((hS.nextEv_of_next hn).1)) hed
 
 /-- **Uniqueness of paths to a graph** (Must's `stepSeq_unique_of_pfx`). -/
-theorem stepSeq_unique_of_pfx (hT : TieQ9 M tie) {n : ℕ} (hb : P.Bounded n) {G : Graph Q} :
-    ∀ (k : ℕ) (c : Config Q), P.threads.length * n - c.G.events.card = k → c.Inv M P →
+theorem stepSeq_unique_of_pfx (hS : SchedSel M P pend next) (hJp : JPres M tie P next J)
+    (hD : DeferCons M tie P next J) (hT : TieQ9E M tie) {n : ℕ} (hb : P.Bounded n) {G : Graph Q} :
+    ∀ (k : ℕ) (c : Config Q), P.threads.length * n - c.G.events.card = k → c.InvE M P → J c →
       Pfx M P c.G G → ∀ {πs₁ πs₂ : List (Config Q)} {d₁ d₂ : Config Q},
-      StepSeq M tie P c πs₁ d₁ → StepSeq M tie P c πs₂ d₂ → d₁.G = G → d₂.G = G → πs₁ = πs₂ := by
+      StepSeqN M tie next c πs₁ d₁ → StepSeqN M tie next c πs₂ d₂ → d₁.G = G → d₂.G = G → πs₁ = πs₂ := by
   intro k
   induction k using Nat.strong_induction_on with
   | _ k ih =>
-  intro c hk hc hp πs₁ πs₂ d₁ d₂ h₁ h₂ hG₁ hG₂
+  intro c hk hc hJc hp πs₁ πs₂ d₁ d₂ h₁ h₂ hG₁ hG₂
   by_cases heq : c.G = G
-  · rw [h₁.eq_nil_of_graph_eq hT hc (hG₁.trans heq.symm),
-      h₂.eq_nil_of_graph_eq hT hc (hG₂.trans heq.symm)]
+  · rw [h₁.eq_nil_of_graph_eq hS hT hc (hG₁.trans heq.symm),
+      h₂.eq_nil_of_graph_eq hS hT hc (hG₂.trans heq.symm)]
   have hne₁ : πs₁ ≠ [] := by
     rintro rfl
     cases h₁
@@ -930,14 +945,14 @@ theorem stepSeq_unique_of_pfx (hT : TieQ9 M tie) {n : ℕ} (hb : P.Bounded n) {G
       (pt c πs₁ πs₁.length).G.mrf x = c.G.mrf x := fun x hx' => by
     rw [hd₁, hG₁]
     exact ⟨(hp.rf_eq hx').symm, (hp.mrf_eq hx').symm⟩
-  have hpre := prefix_next_of_frozen hT hc h₁ hlen₁ le_rfl hfin₁ hn
+  have hpre := prefix_next_of_frozen hS hT hc h₁ hlen₁ le_rfl hfin₁ hn
   rw [hd₁] at hpre
   have heG : e ∈ G.events := by
     rw [← hG₁]
-    exact ((h₁.inv hc).1.mem e).mp (hpre.subset (by simp))
-  have hdom : CallDom M P c G e := ⟨hc, hp, hn, heG⟩
-  obtain ⟨S, c', hgn, hspec⟩ := getNext_existsX hT hb hdom
-  have hF : ForcedCall M tie P c G S := getNext_forced hT hb hgn e hdom
+    exact ((StepSeqN.invE hS h₁ hc).1.mem e).mp (hpre.subset (by simp))
+  have hdom : CallDomN M P next J c G e := ⟨hc, hp, hn, heG, hJc, (hS.nextEv_of_next hn).1⟩
+  obtain ⟨S, c', hgn, hspec⟩ := getNext_existsN hS hJp hD hT hb hdom
+  have hF : ForcedCall M tie P next J c G S := getNext_forced hS hJp hD hT hb hgn e hdom
   have hsub₁ : Sub G (pt c πs₁ πs₁.length).G := by
     rw [hd₁, hG₁]
     exact Sub.refl G hp.wf'.supp
@@ -948,38 +963,52 @@ theorem stepSeq_unique_of_pfx (hT : TieQ9 M tie) {n : ℕ} (hb : P.Bounded n) {G
   obtain ⟨⟨ρ₂, rfl⟩, -⟩ := hF πs₂ d₂ h₂ _ le_rfl hsub₂
   have hc'₁ : pt c (S ++ ρ₁) S.length = c' := by
     rw [pt_eq (by simp)]
-    exact hspec.path.getElem_of_prefix (List.prefix_append _ _)
+    exact StepSeqN.getElem_of_prefix hspec.path (List.prefix_append _ _)
   have hc'₂ : pt c (S ++ ρ₂) S.length = c' := by
     rw [pt_eq (by simp)]
-    exact hspec.path.getElem_of_prefix (List.prefix_append _ _)
-  have hρ₁ : StepSeq M tie P c' ρ₁ d₁ := by
+    exact StepSeqN.getElem_of_prefix hspec.path (List.prefix_append _ _)
+  have hρ₁ : StepSeqN M tie next c' ρ₁ d₁ := by
     have := h₁.drop (i := S.length) (by simp)
     rw [← pt_eq (by simp), hc'₁] at this
     simpa using this
-  have hρ₂ : StepSeq M tie P c' ρ₂ d₂ := by
+  have hρ₂ : StepSeqN M tie next c' ρ₂ d₂ := by
     have := h₂.drop (i := S.length) (by simp)
     rw [← pt_eq (by simp), hc'₂] at this
     simpa using this
-  have hc' := (hspec.path.inv hc).1
+  obtain ⟨⟨hc', hJc'⟩, -⟩ := StepSeqN.preserve (I := fun d => d.InvE M P ∧ J d)
+    (fun a b hs h => ⟨StepN.invE hS hs h.1, hJp a b h.1 h.2 hs⟩) hspec.path ⟨hc, hJc⟩
   have hlt : P.threads.length * n - c'.G.events.card < k := by
     have h1 := hspec.spfx.card_lt
     have h2 := card_le_of_bounded hc'.wf hc'.exec hb
     omega
-  rw [ih _ hlt c' rfl hc' hspec.pfx hρ₁ hρ₂ hG₁ hG₂]
+  rw [ih _ hlt c' rfl hc' hJc' hspec.pfx hρ₁ hρ₂ hG₁ hG₂]
+
+/-- **Optimality** for a scheduler: two sequences of algorithmic steps from the initial
+configuration that end in configurations with the same graph are equal, and so are their ends. -/
+theorem optimalityN (hS : SchedSel M P pend next) (hJp : JPres M tie P next J)
+    (hD : DeferCons M tie P next J) (hT : TieQ9E M tie) {n : ℕ} (hb : P.Bounded n)
+    (hJi : J Config.init) {S₁ S₂ : List (Config Q)} {c₁ c₂ : Config Q}
+    (h₁ : StepSeqN M tie next Config.init S₁ c₁) (h₂ : StepSeqN M tie next Config.init S₂ c₂)
+    (hG : c₁.G = c₂.G) : S₁ = S₂ ∧ c₁ = c₂ := by
+  have hi : (Config.init : Config Q).InvE M P := Config.inv_init
+  have hc₁ := (StepSeqN.invE hS h₁ hi).1
+  have hp : Pfx M P (Config.init : Config Q).G c₁.G :=
+    Pfx.of_isPrefixOf hc₁.cons hc₁.exec (Graph.empty_isPrefixOf _)
+  have hS' := stepSeq_unique_of_pfx hS hJp hD hT hb _ Config.init rfl hi hJi hp h₁ h₂ rfl hG.symm
+  subst hS'
+  exact ⟨rfl, h₁.pt_last.symm.trans h₂.pt_last⟩
+
+section Model
+
+variable {M : Model Q} {P : Program Q} {tie : Tie Q}
 
 /-- **`optimalityX`** (Must's `optimality`, Theorem 4.1 (a)): two sequences of algorithmic steps
 from the initial configuration that end in configurations with the same graph are equal, and so
 are their ends. Moved here from `Total.lean`, statement unchanged. -/
 theorem optimalityX (hT : TieQ9 M tie) {n : ℕ} (hb : P.Bounded n) {S₁ S₂ : List (Config Q)}
     {c₁ c₂ : Config Q} (h₁ : StepSeq M tie P Config.init S₁ c₁)
-    (h₂ : StepSeq M tie P Config.init S₂ c₂) (hG : c₁.G = c₂.G) : S₁ = S₂ ∧ c₁ = c₂ := by
-  have hi : (Config.init : Config Q).Inv M P := Config.inv_init
-  have hc₁ := (h₁.inv hi).1
-  have hp : Pfx M P (Config.init : Config Q).G c₁.G :=
-    Pfx.of_isPrefixOf hc₁.cons hc₁.exec (Graph.empty_isPrefixOf _)
-  have hS := stepSeq_unique_of_pfx hT hb _ Config.init rfl hi hp h₁ h₂ rfl hG.symm
-  subst hS
-  exact ⟨rfl, h₁.pt_last.symm.trans h₂.pt_last⟩
+    (h₂ : StepSeq M tie P Config.init S₂ c₂) (hG : c₁.G = c₂.G) : S₁ = S₂ ∧ c₁ = c₂ :=
+  optimalityN (schedSel_nextP M.toModelX P) Model.jPres (Model.deferCons hT) hT hb trivial h₁ h₂ hG
 
 /-- `ReachX.eq_of_abs_eq` (Must's `ReachM.eq_of_abs_eq`): reachable configurations with the same
 graph are equal. Moved here from `Total.lean`, statement unchanged. -/
@@ -1026,6 +1055,8 @@ theorem StepX.pred_unique (hT : TieQ9 M tie) {n : ℕ} (hb : P.Bounded n) {a₁ 
         ((Config.init :: S₂) ++ [b])[S₂.length]'(by simp; omega) := rfl
     rw [e, List.getElem_append_left (by simp)]
   rw [← k₁, ← k₂, h, hl]
+
+end Model
 
 end Mixed.Pf
 

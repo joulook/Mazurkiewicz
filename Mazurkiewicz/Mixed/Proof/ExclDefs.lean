@@ -92,50 +92,8 @@ coherence successor of the memory source of its read. Pending reads are not cons
 def XProg.Atomic (P : XProg Q) (G : Graph Q) : Prop :=
   ∀ r w, P.RMW G r w → ∀ s, G.mrf r = some s → ∀ x, w.IsWriteOf x → G.ImmCo x s w
 
-/-! ### The model interface without `ext_write` -/
-
-/-- A model whose write clauses depend on the program (`Model` without `ext_write`). -/
-structure ModelX (Q : Type) [DecidableEq Q] [Membership Val Q] where
-  /-- the consistency predicate -/
-  cons : Graph Q → Prop
-  /-- consistent graphs are well-formed -/
-  wf : ∀ G, cons G → G.Wf
-  /-- the empty graph is consistent -/
-  empty : cons Graph.empty
-  /-- prefix-closedness: restriction to a `porf`-closed set -/
-  prefixClosed : ∀ G E, cons G → G.Closed E → cons (G.restrict E)
-  /-- a fresh send extends -/
-  ext_send : ∀ G (e : Ev Q), cons G → e.idx = G.cnt e.tid → e.IsSend →
-    cons (G.add e none none none)
-  /-- a fresh block or error event extends -/
-  ext_loc : ∀ G (e : Ev Q), cons G → e.idx = G.cnt e.tid → e.IsLoc →
-    cons (G.add e none none none)
-  /-- a fresh ND event extends with every outcome of its set -/
-  ext_nd : ∀ G (e : Ev Q) v, cons G → e.idx = G.cnt e.tid → e.IsND → v ∈ e.ndSet →
-    cons (G.add e none none (some v))
-  /-- a fresh non-blocking receive extends with `⊥` -/
-  ext_bot : ∀ G (e : Ev Q), cons G → e.idx = G.cnt e.tid → e.IsRecvNB →
-    cons (G.add e (some .bot) none none)
-  /-- a fresh blocking receive has a consistent source, or every matching send is read -/
-  ext_recvB : ∀ G (e : Ev Q), cons G → e.idx = G.cnt e.tid → e.IsRecvB →
-    (∃ s ∈ G.S, cons (G.add e (some (.snd s)) none none)) ∨
-      (∀ s ∈ G.S, s.Matches e → ∃ r ∈ G.events, G.rf r = some (.snd s))
-  /-- a fresh read extends reading the `co`-last write of its location -/
-  ext_read : ∀ G (e : Ev Q) x, cons G → e.idx = G.cnt e.tid → e.IsReadOf x →
-    cons (G.add e none (some (G.maxWrite x)) none)
-
 /-- A model is a `ModelX` (forget `ext_write`). -/
-def Model.toX (M : Model Q) : ModelX Q where
-  cons := M.cons
-  wf := M.wf
-  empty := M.empty
-  prefixClosed := M.prefixClosed
-  ext_send := M.ext_send
-  ext_loc := M.ext_loc
-  ext_nd := M.ext_nd
-  ext_bot := M.ext_bot
-  ext_recvB := M.ext_recvB
-  ext_read := M.ext_read
+abbrev Model.toX (M : Model Q) : ModelX Q := M.toModelX
 
 /-- The write clauses with exclusive writes (`Condpor.ExtensibleX`, its clauses `ext_write` and
 `ext_wex`; the other clauses are fields of `ModelX`). -/
@@ -156,29 +114,6 @@ def ExclExtensibleE (P : XProg Q) (M : ModelX Q) : Prop :=
     ∃ wp, ValidPos G x wp ∧ M.cons (G.addAt e wp)
 
 /-! ### Availability and the scheduler with the mate rule -/
-
-namespace ModelX
-
-variable (M : ModelX Q) (P : Program Q)
-
-/-- `Model.Usable` for `ModelX`. -/
-def Usable (G : Graph Q) (e : Ev Q) : Prop :=
-  ¬ e.IsRecvB ∨ ∃ s ∈ G.S, M.cons (G.add e (some (.snd s)) none none)
-
-/-- `Model.availM` for `ModelX`. -/
-noncomputable def availM (G : Graph Q) : List (Ev Q) :=
-  P.threads.filterMap fun t =>
-    (P.nextEv G t).filter (fun e => @decide (M.Usable G e) (Classical.propDecidable _))
-
-/-- `Model.nextP` for `ModelX`: the first usable next event in thread order. -/
-noncomputable def nextP (G : Graph Q) : Option (Ev Q) := (M.availM P G).head?
-
-/-- Full: no usable event. Fullness is relative to the program as given, which for a bounded
-program includes its cutoff: if the cutoff falls between an exclusive read and its write, a full
-graph contains the read and no write, since the cutoff removes the mate. -/
-def FullM (G : Graph Q) : Prop := M.availM P G = []
-
-end ModelX
 
 theorem Model.toX_availM (M : Model Q) (P : Program Q) (G : Graph Q) :
     M.toX.availM P G = M.availM P G := rfl
@@ -244,48 +179,6 @@ inductive StepSeqE (M : ModelX Q) (tie : Tie Q) (P : XProg Q) :
   | cons {c d c' : Config Q} {S : List (Config Q)} :
       StepE M tie P c d → StepSeqE M tie P d S c' → StepSeqE M tie P c (d :: S) c'
 
-/-- `TieQ9` for `ModelX`. -/
-def TieQ9E (M : ModelX Q) (tie : Tie Q) : Prop :=
-  (∀ X e id, X.Supp → tie X e = some id →
-    ∃ s ∈ X.S, M.cons (X.add e (some (.snd s)) none none) ∧ (s.tid, s.idx) = id) ∧
-  (∀ X e, X.Supp → (∃ s ∈ X.S, M.cons (X.add e (some (.snd s)) none none)) → (tie X e).isSome)
-
-/-- `Config.Inv` for `ModelX`. -/
-structure Config.InvE (M : ModelX Q) (P : Program Q) (c : Config Q) : Prop where
-  /-- no event is inserted twice -/
-  nodup : c.order.Nodup
-  /-- the insertion order lists exactly the events -/
-  mem : ∀ e, e ∈ c.order ↔ e ∈ c.G.events
-  /-- the insertion order contains `po` -/
-  po : c.order.Pairwise (fun a b => ¬ c.G.po b a)
-  /-- the graph is well-formed -/
-  wf : c.G.Wf
-  /-- the graph is an execution of `P` -/
-  exec : P.Exec c.G
-  /-- the graph is consistent -/
-  cons : M.cons c.G
-
-/-- The structural part of `Config.Inv`/`Config.InvE`: every field except consistency. This is
-what the guard graph `c + e` of a revisit step satisfies without any consistency argument (under
-atomicity `c + w` with `w` placed `co`-last need not be consistent). -/
-structure Config.InvS (P : Program Q) (c : Config Q) : Prop where
-  /-- no event is inserted twice -/
-  nodup : c.order.Nodup
-  /-- the insertion order lists exactly the events -/
-  mem : ∀ e, e ∈ c.order ↔ e ∈ c.G.events
-  /-- the insertion order contains `po` -/
-  po : c.order.Pairwise (fun a b => ¬ c.G.po b a)
-  /-- the graph is well-formed -/
-  wf : c.G.Wf
-  /-- the graph is an execution of `P` -/
-  exec : P.Exec c.G
-
-/-- The semantics (`Model.Sem` for `ModelX`): well-formed, consistent, full executions. Full is
-`FullM`, relative to the program with its cutoff: a terminal graph of a bounded program need not
-complete every read-modify-write call it starts. -/
-def ModelX.SemE (M : ModelX Q) (P : Program Q) (G : Graph Q) : Prop :=
-  G.Wf ∧ P.Exec G ∧ M.cons G ∧ M.FullM P G
-
 /-- SC with asynchronous messages and atomicity. -/
 def consSCX (P : XProg Q) (G : Graph Q) : Prop := Model.ConsSC G ∧ P.Atomic G
 
@@ -293,85 +186,11 @@ def consSCX (P : XProg Q) (G : Graph Q) : Prop := Model.ConsSC G ∧ P.Atomic G
 
 `ReplayLastSrc tie P G l`: along the canonical replay of `l` from `G`, whenever the next listed
 event is the write of a prospective pair, the read of the pair reads the `co`-last write of its
-location (the premise of the write clause `ext_wex`). `PairSep tie P G l` is a condition on list
-positions that gives it: no write to the location of a pair is listed between its read and its
-write, and a pair whose read is already in `G` has its read reading the last write of `G` and no
-write to that location listed before its write. -/
+location (the premise of the write clause `ext_wex`). -/
 
 /-- The last-source condition along a canonical replay. -/
 def ReplayLastSrc (tie : Tie Q) (P : XProg Q) (G : Graph Q) (l : List (Ev Q)) : Prop :=
   ∀ l₁ m l₂ Z, l = l₁ ++ m :: l₂ → Replay tie P.toProgram G l₁ Z →
     ∀ q x, P.Mate Z q m → m.IsWriteOf x → Z.mrf q = some (Z.maxWrite x)
-
-/-- The separation of pairs in a replay list. -/
-def PairSep (tie : Tie Q) (P : XProg Q) (G : Graph Q) (l : List (Ev Q)) : Prop :=
-  ∀ l₁ m l₂ Z, l = l₁ ++ m :: l₂ → Replay tie P.toProgram G l₁ Z →
-    ∀ q x, P.Mate Z q m → m.IsWriteOf x →
-      (q ∈ l₁ → ∀ k₁ k₂, l₁ = k₁ ++ q :: k₂ → ∀ y ∈ k₂, ¬ y.IsWriteOf x) ∧
-      (q ∉ l₁ → G.mrf q = some (G.maxWrite x) ∧ ∀ y ∈ l₁, ¬ y.IsWriteOf x)
-
-/-! ### The search for a scheduler given as a parameter
-
-`NrAddN`, `StepN`, `ReachN` are `NrAddE`, `StepE`, `ReachE` with the scheduler `next` as a
-parameter: `StepE` is `StepN` for `nextE`, and `StepX M` is `StepN` for `M.toX` and `M.nextP`.
-`SchedSel` is the selection part of a scheduler contract: `next` picks a usable event, has none
-iff the graph is full, and picks a write satisfying `pend` (the writes that must go first) when
-there is one and otherwise the first usable event. It assumes no reachability, completeness or
-uniqueness. -/
-
-/-- `NrAdd` for the scheduler `next`. -/
-def NrAddN (M : ModelX Q) (next : Graph Q → Option (Ev Q)) (G : Graph Q) (e : Ev Q)
-    (src : Option (Src Q)) (msrc : Option (MSrc Q)) (out : Option Val) : Prop :=
-  next G = some e ∧
-    ((∃ v, e.IsND ∧ v ∈ e.ndSet ∧ src = none ∧ msrc = none ∧ out = some v) ∨
-     (e.IsRecv ∧ msrc = none ∧ out = none ∧ (src = some .bot ∨ ∃ s ∈ G.S, src = some (.snd s)) ∧
-        M.cons (G.add e src msrc out)) ∨
-     (∃ x, e.IsReadOf x ∧ src = none ∧ out = none ∧
-        (msrc = some .init ∨ ∃ w ∈ G.co x, msrc = some (.w w)) ∧ M.cons (G.add e src msrc out)) ∨
-     (e.IsSend ∧ src = none ∧ msrc = none ∧ out = none ∧ M.cons (G.add e src msrc out)) ∨
-     (e.IsLoc ∧ src = none ∧ msrc = none ∧ out = none))
-
-/-- The step of the search for the scheduler `next`. -/
-inductive StepN (M : ModelX Q) (tie : Tie Q) (next : Graph Q → Option (Ev Q)) :
-    Config Q → Config Q → Prop
-  /-- a non-revisit step of a non-write -/
-  | nr {c : Config Q} {e : Ev Q} {src msrc out} :
-      NrAddN M next c.G e src msrc out → StepN M tie next c (c.add e src msrc out)
-  /-- a non-revisit step of a write, at a valid `co` position -/
-  | nrW {c : Config Q} {e : Ev Q} {x : Loc} {wp : MSrc Q} :
-      next c.G = some e → e.IsWriteOf x → ValidPos c.G x wp → M.cons (c.G.addAt e wp) →
-      StepN M tie next c (c.addAt e wp)
-  /-- a revisit by a send -/
-  | revS {c : Config Q} {e r : Ev Q} :
-      next c.G = some e → e.IsSend → RevGuard tie (c.add e none none none) r e →
-      M.cons ((c.add e none none none).revisitCfgS r e).G →
-      StepN M tie next c ((c.add e none none none).revisitCfgS r e)
-  /-- a revisit by a write -/
-  | revW {c : Config Q} {e r : Ev Q} {x : Loc} {wp : MSrc Q} :
-      next c.G = some e → e.IsWriteOf x → RevGuard tie (c.add e none none none) r e →
-      ValidPos ((c.add e none none none).G.remove
-        (insert e ((c.add e none none none).del r e))) x wp →
-      M.cons ((c.add e none none none).revisitCfgW r e wp).G →
-      StepN M tie next c ((c.add e none none none).revisitCfgW r e wp)
-
-/-- Reachability for the scheduler `next`. -/
-def ReachN (M : ModelX Q) (tie : Tie Q) (next : Graph Q → Option (Ev Q)) (c : Config Q) : Prop :=
-  ReflTransGen (StepN M tie next) Config.init c
-
-/-- The selection part of a scheduler contract, for the writes `pend` that must go first. -/
-structure SchedSel (M : ModelX Q) (P : Program Q) (pend : Graph Q → Ev Q → Prop)
-    (next : Graph Q → Option (Ev Q)) : Prop where
-  /-- the chosen event is usable -/
-  avail : ∀ G e, next G = some e → e ∈ M.availM P G
-  /-- no event is chosen iff the graph is full -/
-  none_iff : ∀ G, next G = none ↔ M.FullM P G
-  /-- a write that must go first is a write -/
-  pend_write : ∀ G w, pend G w → w.IsWrite
-  /-- a write that must go first is usable -/
-  pend_avail : ∀ G w, pend G w → w ∈ M.availM P G
-  /-- if some write must go first, such a write is chosen -/
-  pend_first : ∀ G, (∃ w, pend G w) → ∃ w, pend G w ∧ next G = some w
-  /-- otherwise the first usable event is chosen -/
-  else_first : ∀ G, (¬ ∃ w, pend G w) → next G = M.nextP P G
 
 end Mixed.Pf

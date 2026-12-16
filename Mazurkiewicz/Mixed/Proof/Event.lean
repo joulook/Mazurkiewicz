@@ -2,7 +2,7 @@ import Mazurkiewicz.Must.Event
 import Mazurkiewicz.Trust.Event
 
 /-!
-# Mixed M1: events with messages and shared memory
+# Mixed: events with messages and shared memory
 
 The labels are Must's plus `read x` and `write x v`. The message labels are Must's `Must.Lab Q`
 and the memory labels are Trust's `Trust.Act`, both imported unchanged; a mixed label is one of
@@ -11,7 +11,7 @@ the two (`Lab.msg`, `Lab.mem`). `Tid`, `Val` are Must's, `Loc` is Trust's (all `
 * `Ev Q` = `⟨tid, idx, lab⟩` as Must's `Must.Ev`, with the mixed label. Must's events embed by
   `Ev.ofMust` (`lab := .msg l`), injectively; the kind predicates and `Matches` of a message
   event are Must's on `Ev.toMust` (`isRecv_ofMust` etc., by `Iff.rfl`).
-* No exclusive accesses (M1 scope): a memory event is a read or a write, never both.
+* No exclusive accesses: a memory event is a read or a write, never both.
 -/
 
 namespace Mixed.Pf

@@ -2,13 +2,13 @@ import Mazurkiewicz.Mixed.Proof.SuccC
 import Mazurkiewicz.Mixed.Proof.M0Prog
 
 /-!
-# Mixed M2b (A): the executable explorer on M0 programs, under every thread order
+# Mixed: the executable explorer on reference programs, under every thread order
 
-* `progPfO P o`: the M0 program `P` scheduled in the thread order `o` (threads `o.dedup`; a
-  thread outside `o` has no action, as in M0's `nextX`, which only looks at `o`). Bounded
-  (`progPfO_bounded`).
-* `selOf`: M0's tie policies as selections (`least`, `greatest`, `ctx`).
-* **`exploreXC_spec_m0`**: for every M0 program, every thread order and every tie, the
+* `progPfO P o`: the reference program `P` scheduled in the thread order `o` (threads `o.dedup`; a
+  thread outside `o` has no action, as in the reference explorer's `nextX`, which only looks at
+  `o`). Bounded (`progPfO_bounded`).
+* `selOf`: the reference explorer's tie policies as selections (`least`, `greatest`, `ctx`).
+* **`exploreXC_spec_m0`**: for every reference program, every thread order and every tie, the
   executable explorer `exploreXC` with enough fuel completes its search, reports pairwise
   distinct graphs, exactly `Model.sc.Sem (progPfO P o)`, and visits every reachable
   configuration once.
@@ -23,7 +23,7 @@ namespace Mixed.Corr
 
 open Mixed.Pf (Ev Lab)
 
-/-- The M0 program `P` under the thread order `o`. -/
+/-- The reference program `P` under the thread order `o`. -/
 def progPfO (P : Prog) (o : List Tid) : Pf.Program Pred where
   threads := o.dedup
   nodup := List.nodup_dedup o
@@ -57,13 +57,13 @@ theorem progPfO_bounded (P : Prog) (o : List Tid) :
     exact this
   · rfl
 
-/-- M0's tie policies as selections. -/
+/-- The reference explorer's tie policies as selections. -/
 def selOf : TieK → Pf.Sel Pred
   | .least => .least
   | .greatest => .greatest
   | .ctx => .ctx
 
-/-- **`exploreXC_spec` for every M0 program, thread order and tie.** -/
+/-- **`exploreXC_spec` for every reference program, thread order and tie.** -/
 theorem exploreXC_spec_m0 (P : Prog) (o : List Tid) (k : TieK) {fuel : ℕ}
     (hfuel : {c | Pf.ReachX Pf.Model.sc (Pf.tieOf Pf.Model.sc (selOf k)) (progPfO P o) c}.ncard ≤
       fuel) :
@@ -74,7 +74,7 @@ theorem exploreXC_spec_m0 (P : Prog) (o : List Tid) (k : TieK) {fuel : ℕ}
       (∀ c, c ∈ R.seen ↔ Pf.ReachX Pf.Model.sc (Pf.tieOf Pf.Model.sc (selOf k)) (progPfO P o) c) :=
   Pf.exploreXC_spec (selOf k) (progPfO_bounded P o) hfuel
 
-/-- The conditional form for every M0 program: a run without exhaustion is complete. -/
+/-- The conditional form for every reference program: a run without exhaustion is complete. -/
 theorem exploreXC_m0_of_not_exhausted (P : Prog) (o : List Tid) (k : TieK) {fuel : ℕ}
     (hex : (Pf.exploreXC (selOf k) (progPfO P o) fuel).exhausted = false) :
     let R := Pf.exploreXC (selOf k) (progPfO P o) fuel

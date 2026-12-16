@@ -1,7 +1,7 @@
 import Mazurkiewicz.Mixed.Proof.Replay
 
 /-!
-# Mixed M1: the replay base of a revisit, `base_closedX`, `revCond_iff_replayX`
+# Mixed: the replay base of a revisit, `base_closedX`, `revCond_iff_replayX`
 
 Mirrors the second half of `Must/ReplayRev.lean`. Setting: `H` with `Config.Inv`, a revisiting
 event `e` of `H` that is a send or a write, unread (no receive and no read takes it), last in the
@@ -26,7 +26,7 @@ namespace Mixed.Pf
 open Relation Graph
 
 variable {Q : Type} [DecidableEq Q] [Membership Val Q]
-variable {M : Model Q} {P : Program Q} {tie : Tie Q}
+variable {M : ModelX Q} {P : Program Q} {tie : Tie Q}
 
 namespace Config
 
@@ -47,7 +47,7 @@ theorem mem_base {x : Ev Q} :
 
 /-- A kept event other than `r`, `e` is in `Previous(d)` of every deleted `d` (the step of
 Must's `del_src'` common to sends and writes). -/
-theorem prev_of_kept (hH : H.Inv M P) {q d : Ev Q} (hq : q ∈ H.G.events) (hqd : q ∉ H.del r e)
+theorem prev_of_kept (hH : H.InvE M P) {q d : Ev Q} (hq : q ∈ H.G.events) (hqd : q ∉ H.del r e)
     (hqr : q ≠ r) (hqe : q ≠ e) (hd : d ∈ H.del r e) : q ∈ H.prev d e := by
   refine mem_prev.mpr ⟨hq, ?_⟩
   by_cases hp : H.G.porf q e
@@ -61,7 +61,7 @@ theorem prev_of_kept (hH : H.Inv M P) {q d : Ev Q} (hq : q ∈ H.G.events) (hqd 
 /-- `base_closedX`: `K` is `porf`-closed for an unread `po`-maximal send or write `e`,
 a target `r` (receive or read) not causally before `e`, and `RevisitCondition` of the deleted
 sends **and writes**. -/
-theorem base_closed (hH : H.Inv M P) (hek : e.IsSend ∨ e.IsWrite)
+theorem base_closed (hH : H.InvE M P) (hek : e.IsSend ∨ e.IsWrite)
     (hread : ∀ r', H.G.rf r' ≠ some (.snd e) ∧ H.G.mrf r' ≠ some (.w e))
     (hmax : ∀ a, ¬ H.G.po e a) (hrk : r.IsRecv ∨ r.IsRead) (hnp : ¬ H.G.porf r e)
     (hsend : ∀ d ∈ H.del r e, d.IsSend → RevCond tie H d e)
@@ -104,12 +104,12 @@ theorem base_closed (hH : H.Inv M P) (hek : e.IsSend ∨ e.IsWrite)
         (prev_of_kept hH hbH hbd hbr hbe' had) hm
 
 /-- The graph on `K` is consistent. -/
-theorem base_cons (hH : H.Inv M P) (hK : H.G.Closed (H.base r e)) :
+theorem base_cons (hH : H.InvE M P) (hK : H.G.Closed (H.base r e)) :
     M.cons (H.G.restrict (H.base r e)) :=
   M.prefixClosed _ _ hH.cons hK
 
 /-- The graph on `K` is an execution of `P`. -/
-theorem base_exec (hH : H.Inv M P) (hK : H.G.Closed (H.base r e)) :
+theorem base_exec (hH : H.InvE M P) (hK : H.G.Closed (H.base r e)) :
     P.Exec (H.G.restrict (H.base r e)) := by
   refine Program.exec_restrict hH.exec fun a b hab hb => ?_
   have := Finset.mem_coe.mp (hK (Or.inl hab) (Finset.mem_coe.mpr
@@ -118,7 +118,7 @@ theorem base_exec (hH : H.Inv M P) (hK : H.G.Closed (H.base r e)) :
 
 /-- At the turn of `d ∈ Deleted ∪ {r}` the replay has added `K` and the events listed before
 `d`: on the events of `H` this is `Previous(d) \ {d}` (Must's `base_before_iff`). -/
-theorem base_before_iff (hH : H.Inv M P) (hlast : ∀ x ∈ H.G.events, x ≠ e → H.pos x < H.pos e)
+theorem base_before_iff (hH : H.InvE M P) (hlast : ∀ x ∈ H.G.events, x ≠ e → H.pos x < H.pos e)
     (hre : r ≠ e) (hr : r ∈ H.G.events) {d : Ev Q} (hd : d ∈ insert r (H.del r e)) {x : Ev Q}
     (hx : x ∈ H.G.events) :
     x ∈ H.base r e ∪ before (r :: H.delList r e) d ↔ x ∈ H.prev d e ∧ x ≠ d := by
@@ -189,7 +189,7 @@ theorem mem_prev_of_ctx_co {q x : Ev Q} {y : Loc} (h : x ∈ (H.ctx q e).co y) :
 
 /-- For a receive, ND event or read of `H`, the canonical choice in the context is its source
 and outcome iff `RevisitCondition` holds (Must's `canon_iff_revCond`, with reads). -/
-theorem canon_iff_revCond (hT : TieQ9 M tie) (hH : H.Inv M P) {d : Ev Q}
+theorem canon_iff_revCond {M' : ModelX Q} (hT : TieQ9E M' tie) (hH : H.InvE M P) {d : Ev Q}
     (hd : d ∈ H.G.events) (hk : d.IsRecv ∨ d.IsND ∨ d.IsRead) :
     Canon tie (H.ctx d e) d (H.G.rf d) (H.G.mrf d) (H.G.nd d) ↔ RevCond tie H d e := by
   have hw := hH.wf
@@ -259,7 +259,7 @@ theorem canon_other {F X : Graph Q} (hF : F.Wf) {d : Ev Q} (hR : ¬ d.IsRecv) (h
     (fun _ _ _ => ⟨hF.rf_none (Or.inr hR), hF.mrf_none (Or.inr hRd), hF.nd_none (Or.inr hN)⟩)
 
 /-- `revCond_iff_replayX` (Must's `revCond_iff_replay` with memory). -/
-theorem revCond_iff_replay (hT : TieQ9 M tie) (hH : H.Inv M P) (he : e ∈ H.G.events)
+theorem revCond_iff_replay {M' : ModelX Q} (hT : TieQ9E M' tie) (hH : H.InvE M P) (he : e ∈ H.G.events)
     (hek : e.IsSend ∨ e.IsWrite)
     (hread : ∀ r', H.G.rf r' ≠ some (.snd e) ∧ H.G.mrf r' ≠ some (.w e))
     (hlast : ∀ x ∈ H.G.events, x ≠ e → H.pos x < H.pos e) (hr : r ∈ H.G.events)

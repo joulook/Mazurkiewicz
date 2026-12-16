@@ -23,33 +23,6 @@ open Graph
 
 variable {Q : Type} [DecidableEq Q] [Membership Val Q]
 
-namespace ModelX
-
-variable {M : ModelX Q} {P : Program Q}
-
-/-- `Model.mem_availM_iff'` for `ModelX` (the same proof; `ModelX` is a separate structure). -/
-theorem mem_availM_iff' {G : Graph Q} {e : Ev Q} :
-    e ∈ M.availM P G ↔ ∃ t ∈ P.threads, P.nextEv G t = some e ∧ M.Usable G e := by
-  unfold availM
-  rw [List.mem_filterMap]
-  constructor
-  · rintro ⟨t, ht, h⟩
-    obtain ⟨h1, h2⟩ := Option.filter_eq_some_iff.mp h
-    exact ⟨t, ht, h1, @of_decide_eq_true _ (Classical.propDecidable _) h2⟩
-  · rintro ⟨t, ht, h1, h2⟩
-    refine ⟨t, ht, Option.filter_eq_some_iff.mpr ⟨h1, ?_⟩⟩
-    exact @decide_eq_true _ (Classical.propDecidable _) h2
-
-/-- `Model.mem_availM_of_nextP` for `ModelX`. -/
-theorem mem_availM_of_nextP {G : Graph Q} {e : Ev Q} (h : M.nextP P G = some e) :
-    e ∈ M.availM P G := List.mem_of_mem_head? h
-
-/-- `Model.nextP_eq_none_iff` for `ModelX`. -/
-theorem nextP_eq_none_iff {G : Graph Q} : M.nextP P G = none ↔ M.FullM P G :=
-  List.head?_eq_none_iff
-
-end ModelX
-
 /-- The next event of thread `t` depends only on the events of `t` and their sources (stated
 apart in `availM_stable` and `Pfx.eq_nextEv`, there inside their proofs). -/
 theorem nextEv_congr_thread {P : Program Q} {G G' : Graph Q} {t : Tid}
@@ -74,24 +47,6 @@ section Sched
 
 variable {M : ModelX Q} {R : Program Q} {pend : Graph Q → Ev Q → Prop}
   {next : Graph Q → Option (Ev Q)}
-
-/-- `nextP` satisfies the selection contract with no write that must go first. -/
-theorem schedSel_nextP (M : ModelX Q) (R : Program Q) :
-    SchedSel M R (fun _ _ => False) (M.nextP R) where
-  avail _ _ h := ModelX.mem_availM_of_nextP h
-  none_iff _ := ModelX.nextP_eq_none_iff
-  pend_write _ _ h := h.elim
-  pend_avail _ _ h := h.elim
-  pend_first _ h := by obtain ⟨_, h⟩ := h; exact h.elim
-  else_first _ _ := rfl
-
-/-- Freshness and program agreement of the chosen event. -/
-theorem SchedSel.nextEv_of_next (hS : SchedSel M R pend next) {G : Graph Q} {e : Ev Q}
-    (h : next G = some e) : R.nextEv G e.tid = some e ∧ e.idx = G.cnt e.tid := by
-  obtain ⟨t, -, hn, -⟩ := ModelX.mem_availM_iff'.mp (hS.avail G e h)
-  have het : e.tid = t := nextEv_tid hn
-  rw [het]
-  exact ⟨hn, het ▸ R.idx_of_nextEv hn⟩
 
 end Sched
 

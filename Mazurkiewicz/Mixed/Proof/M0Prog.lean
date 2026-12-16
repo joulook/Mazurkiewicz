@@ -3,24 +3,25 @@ import Mazurkiewicz.Mixed.Proof.GetNext
 import Mazurkiewicz.Mixed.Proof.ExploreX
 
 /-!
-# Mixed M2: M0 programs as proof-level programs (first step of the M0 correspondence)
+# Mixed: reference programs as proof-level programs (first step of the correspondence)
 
-The steps of the M0 successor correspondence: (1) program and
+The steps of the successor correspondence with the reference explorer: (1) program and
 configuration translation with init, traces and boundedness; (2) consistency/eligibility and
 scheduler equivalence; (3) tie agreement; (4) deletion/guard/construction equivalence; (5) `succs`
 membership iff `StepX`; (6) the DFS/fuel transfer.
 
 This file proves the **program part of (1)**:
 
-* `progPf P`: the M0 program `P` (codes indexed by thread) as a `Pf.Program Pred`: threads
+* `progPf P`: the reference program `P` (codes indexed by thread) as a `Pf.Program Pred`: threads
   `0, …, |codes| - 1`, `step t u = lab <$> Code.step (codes[t]) u`, initial memory `0`; the three
   program obligations (`step_none`, `stop`, `nd_ne`) are proved from `Code.step`.
-* `Code.step_none_of_depth` (with M0's `Code.depth`, `Base.lean`); `progPf_bounded`: `progPf P` is `Bounded` by the sum of
-  the code depths, so every M0 program satisfies the only remaining hypothesis of the
-  `Model.sc` corollaries (`Ties.lean`, `ExploreX.lean`).
+* `Code.step_none_of_depth` (with the reference explorer's `Code.depth`, `Base.lean`);
+  `progPf_bounded`: `progPf P` is `Bounded` by the sum of the code depths, so every reference
+  program satisfies the only remaining hypothesis of the `Model.sc` corollaries (`Ties.lean`,
+  `ExploreX.lean`).
 
-Not proved here: the configuration/trace part of (1) (that M0's thread traces of a graph `g`
-are `(toPf g).trace` of `progPf P`), and (2)–(6).
+Not proved here: the configuration/trace part of (1) (that the reference explorer's thread traces of
+a graph `g` are `(toPf g).trace` of `progPf P`), and (2)–(6).
 -/
 
 set_option linter.unusedSectionVars false
@@ -201,7 +202,8 @@ theorem stopping_of_lab {a : Act} {l : Must.Lab Pred} (h : lab a = .msg l) (hs :
     Code.Stopping a := by
   cases a <;> simp [lab] at h <;> subst h <;> simp_all [Must.Lab.Stops, Code.Stopping]
 
-/-- The M0 program `P` as a proof-level program (initial memory `0`, a field of the program). -/
+/-- The reference program `P` as a proof-level program (initial memory `0`, a field of the program).
+-/
 def progPf (P : Prog) : Pf.Program Pred where
   threads := List.range P.codes.size
   nodup := List.nodup_range
@@ -220,7 +222,7 @@ def progPf (P : Prog) : Pf.Program Pred where
     subst hl
     exact ⟨0, by simp⟩
 
-/-- **Boundedness**: every M0 program is bounded (by the sum of its code depths). -/
+/-- **Boundedness**: every reference program is bounded (by the sum of its code depths). -/
 theorem progPf_bounded (P : Prog) :
     (progPf P).Bounded (P.codes.toList.map Code.depth).sum := by
   intro t u hu
@@ -233,14 +235,15 @@ theorem progPf_bounded (P : Prog) :
     exact le_trans (List.le_sum_of_mem (List.mem_map_of_mem (f := Code.depth) hm)) hu
   · simp [Code.depth]
 
-/-- `Model.sc` on every M0 program, every selection: `reported_iff_sem` with no hypothesis. -/
+/-- `Model.sc` on every reference program, every selection: `reported_iff_sem` with no hypothesis.
+-/
 theorem sc_reported_iff_sem_m0 (P : Prog) (T : Pf.Sel Pred) {G : Pf.Graph Pred} :
     (∃ c, Pf.ReachX Pf.Model.sc (Pf.tieOf Pf.Model.sc T) (progPf P) c ∧
       Pf.Model.sc.nextP (progPf P) c.G = none ∧ c.G = G) ↔ Pf.Model.sc.Sem (progPf P) G :=
   Pf.sc_reported_iff_sem T (progPf_bounded P)
 
-/-- `exploreX_spec` for `Model.sc` on every M0 program, every selection, with enough fuel
-(proof-level explorer `exploreX (succX …)`, not M0's `explore`). -/
+/-- `exploreX_spec` for `Model.sc` on every reference program, every selection, with enough fuel
+(proof-level explorer `exploreX (succX …)`, not the reference explorer's `explore`). -/
 theorem exploreX_spec_m0 (P : Prog) (T : Pf.Sel Pred) {fuel : ℕ}
     (hfuel : {c | Pf.ReachX Pf.Model.sc (Pf.tieOf Pf.Model.sc T) (progPf P) c}.ncard ≤ fuel) :
     let R := Pf.exploreX (Pf.succX Pf.Model.sc (Pf.tieOf Pf.Model.sc T) (progPf P)) fuel

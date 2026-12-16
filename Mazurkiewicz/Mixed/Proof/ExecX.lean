@@ -2,12 +2,12 @@ import Mazurkiewicz.Mixed.Proof.ExploreX
 import Mazurkiewicz.Mixed.Proof.Reflect
 
 /-!
-# Mixed M2b (A): executable deciders for the mixed search
+# Mixed: executable deciders for the mixed search
 
 Must's executable explorer (`Must/ExploreC.lean`, `Must/AlgCompute.lean`) works on the
 proof-level graphs with a supplied consistency decider. This file gives the mixed pieces:
 
-* `consSCB`: a computable SC-consistency test on proof-level graphs (M1's `consFin`
+* `consSCB`: a computable SC-consistency test on proof-level graphs (`consFin`
   reflection `consSC_iff_fin`, on the event list of the `Finset`, by `Quotient.liftOn` and
   permutation invariance). `consSCB_iff`: `consSCB G = true ↔ ConsSC G` for graphs with `Supp`
   whose `co` lists only writes of their location (`CoLoc`; every well-formed graph, every
@@ -73,7 +73,7 @@ theorem mem_wLocs {L : List (Ev Q)} {x : Loc} : x ∈ wLocs L ↔ ∃ e ∈ L, e
     obtain ⟨hw, hl⟩ := Ev.isWriteOf_iff.mp h
     exact ⟨e, he, by rw [if_pos hw]; exact hl⟩
 
-/-- M1's finite SC test on the event list `L`. -/
+/-- The finite SC test on the event list `L`. -/
 def consFinB (G : Graph Q) (L : List (Ev Q)) : Bool :=
   decide (G.WfFin L (wLocs L)) &&
     Condpor.Targets.acyclicBF (fun a b => decide (G.HbFin (wLocs L) a b)) L

@@ -2,7 +2,7 @@ import Mazurkiewicz.Mixed.Explore
 import Mazurkiewicz.Mixed.Oracle
 
 /-!
-# Mixed M0: hand witnesses K1-K12 and the negative controls (`Witness`)
+# Mixed reference explorer: hand witnesses K1-K12 and the negative controls (`Witness`)
 
 Thread order T0, T1, T2, tie
 `least` unless stated; events `t.i`; `x` starts at 0.

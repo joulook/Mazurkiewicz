@@ -2,10 +2,10 @@ import Mazurkiewicz.Mixed.Proof.GetNext
 import Mazurkiewicz.Mixed.Proof.Del
 
 /-!
-# Mixed M2: the specification of `GetNext` and its proof obligations
+# Mixed: the specification of `GetNext` and its proof obligations
 
 Mirrors `Must/GetNextSpec.lean` (`CallDom`, `CallSpec`, `Ctx`, `LoopInv`) and `Must/GetNextRev.lean`
-(`del_iff`, `base_eq`, `delList_eq`): the availability lemma, `exists_avail_of_sPfx`, the M1
+(`del_iff`, `base_eq`, `delList_eq`): the availability lemma, `exists_avail_of_sPfx`, the
 obligations `DelHyp` (a)–(i) from the loop invariant and the two break facts, the identification
 of the replay base with `G_p` (`LoopInv.mem_base_eq`), Q7 (`exists_src_iff`), `availM_stable` and
 Case 1 (`case1_existsX`). The totality of `GetNext`, completeness and optimality are in
@@ -20,7 +20,8 @@ namespace Mixed.Pf
 open Relation Graph Config
 
 variable {Q : Type} [DecidableEq Q] [Membership Val Q]
-variable {M : Model Q} {P : Program Q} {tie : Tie Q}
+variable {M : ModelX Q} {P : Program Q} {tie : Tie Q} {next : Graph Q → Option (Ev Q)}
+  {pend : Graph Q → Ev Q → Prop} {J : Config Q → Prop}
 
 /-! ### Availability -/
 
@@ -94,7 +95,7 @@ theorem exists_avail_of_sPfx {G F : Graph Q} (h : SPfx M P G F) :
     exact (Finset.mem_inter.mp this).2
   exact ⟨y, hyF, hyG, hp.avail_of_next hyF hn fun a ha => hpre a (TransGen.single ha)⟩
 
-theorem nextP_isSome_of_mem {G : Graph Q} {y : Ev Q} (h : y ∈ M.availM P G) :
+theorem nextP_isSome_of_mem {M : Model Q} {G : Graph Q} {y : Ev Q} (h : y ∈ M.availM P G) :
     ∃ e, M.nextP P G = some e := by
   unfold Model.nextP
   cases hl : M.availM P G with
@@ -103,18 +104,21 @@ theorem nextP_isSome_of_mem {G : Graph Q} {y : Ev Q} (h : y ∈ M.availM P G) :
 
 /-! ### The domain and the specification of `GetNext` (Must's `GetNextSpec`) -/
 
-/-- The domain of `GetNext(c.G, Gt)` (Must's `CallDom`). -/
-structure CallDom (M : Model Q) (P : Program Q) (c : Config Q) (Gt : Graph Q) (e : Ev Q) :
-    Prop where
-  inv : c.Inv M P
+/-- The domain of `GetNext(c.G, Gt)` (Must's `CallDom`), for the scheduler `next`, with a
+configuration invariant `J` preserved by the steps. -/
+structure CallDomN (M : ModelX Q) (P : Program Q) (next : Graph Q → Option (Ev Q))
+    (J : Config Q → Prop) (c : Config Q) (Gt : Graph Q) (e : Ev Q) : Prop where
+  inv : c.InvE M P
   pfx : Pfx M P c.G Gt
-  next : M.nextP P c.G = some e
+  next : next c.G = some e
   mem : e ∈ Gt.events
+  good : J c
+  nev : P.nextEv c.G e.tid = some e
 
-/-- The specification of `GetNext(c.G, Gt)` (Must's `CallSpec`). -/
-structure CallSpec (M : Model Q) (tie : Tie Q) (P : Program Q) (c : Config Q) (Gt : Graph Q)
-    (e : Ev Q) (S : List (Config Q)) (c' : Config Q) : Prop where
-  path : StepSeq M tie P c S c'
+/-- The specification of `GetNext(c.G, Gt)` (Must's `CallSpec`), for the scheduler `next`. -/
+structure CallSpecN (M : ModelX Q) (tie : Tie Q) (P : Program Q) (next : Graph Q → Option (Ev Q))
+    (c : Config Q) (Gt : Graph Q) (e : Ev Q) (S : List (Config Q)) (c' : Config Q) : Prop where
+  path : StepSeqN M tie next c S c'
   pfx : Pfx M P c'.G Gt
   spfx : SPfx M P c.G c'.G
   mem : e ∈ c'.G.events
@@ -123,16 +127,17 @@ structure CallSpec (M : Model Q) (tie : Tie Q) (P : Program Q) (c : Config Q) (G
 
 /-- Case 2 of `GetNext(c₀.G, Gt)`: `r₀ = next(G_s)` reads the producer `p₀ ∉ G_s` (a send for a
 receive, a write for a read) in `G_t` (Must's `Ctx`). -/
-structure Ctx (M : Model Q) (P : Program Q) (c₀ : Config Q) (Gt : Graph Q) (r₀ p₀ : Ev Q) :
-    Prop where
-  dom : CallDom M P c₀ Gt r₀
+structure CtxN (M : ModelX Q) (P : Program Q) (next : Graph Q → Option (Ev Q))
+    (J : Config Q → Prop) (c₀ : Config Q) (Gt : Graph Q) (r₀ p₀ : Ev Q) : Prop where
+  dom : CallDomN M P next J c₀ Gt r₀
   src : Gt.rf r₀ = some (.snd p₀) ∨ Gt.mrf r₀ = some (.w p₀)
   nmem : p₀ ∉ c₀.G.events
 
 /-- The loop invariant (Must's `LoopInv`), with `G_p = PrefixExtension(G_s, G_t, p₀)`. -/
-structure LoopInv (M : Model Q) (tie : Tie Q) (P : Program Q) (c₀ : Config Q) (Gt : Graph Q)
-    (r₀ p₀ : Ev Q) (c : Config Q) (A : List (Ev Q)) (X : Graph Q) : Prop where
-  inv : c.Inv M P
+structure LoopInvN (M : ModelX Q) (tie : Tie Q) (P : Program Q) (J : Config Q → Prop)
+    (c₀ : Config Q) (Gt : Graph Q) (r₀ p₀ : Ev Q) (c : Config Q) (A : List (Ev Q)) (X : Graph Q) :
+    Prop where
+  inv : c.InvE M P
   mc : maxCompletion tie P (prefixExt c₀.G Gt p₀) A = some X
   pfx : Pfx M P c.G X
   head : ∃ A', A = r₀ :: A'
@@ -143,6 +148,25 @@ structure LoopInv (M : Model Q) (tie : Tie Q) (P : Program Q) (c₀ : Config Q) 
   ord : c₀.order ++ [r₀] <+: c.order
   filt : c.order.filter (fun x => decide (x ∈ A)) = A
   base : c₀.G.IsPrefixOf c.G
+  good : J c
+
+/-- `CallDomN` for the scheduler `nextP`. -/
+abbrev CallDom (M : Model Q) (P : Program Q) (c : Config Q) (Gt : Graph Q) (e : Ev Q) : Prop :=
+  CallDomN M.toModelX P (M.nextP P) (fun _ => True) c Gt e
+
+/-- `CallSpecN` for the scheduler `nextP`. -/
+abbrev CallSpec (M : Model Q) (tie : Tie Q) (P : Program Q) (c : Config Q) (Gt : Graph Q)
+    (e : Ev Q) (S : List (Config Q)) (c' : Config Q) : Prop :=
+  CallSpecN M.toModelX tie P (M.nextP P) c Gt e S c'
+
+/-- `CtxN` for the scheduler `nextP`. -/
+abbrev Ctx (M : Model Q) (P : Program Q) (c₀ : Config Q) (Gt : Graph Q) (r₀ p₀ : Ev Q) : Prop :=
+  CtxN M.toModelX P (M.nextP P) (fun _ => True) c₀ Gt r₀ p₀
+
+/-- `LoopInvN` for the scheduler `nextP`. -/
+abbrev LoopInv (M : Model Q) (tie : Tie Q) (P : Program Q) (c₀ : Config Q) (Gt : Graph Q)
+    (r₀ p₀ : Ev Q) (c : Config Q) (A : List (Ev Q)) (X : Graph Q) : Prop :=
+  LoopInvN M.toModelX tie P (fun _ => True) c₀ Gt r₀ p₀ c A X
 
 /-- The events of a canonical replay (Must's `Replay.events`). -/
 theorem Replay.events {G X : Graph Q} {A : List (Ev Q)} (h : Replay tie P G A X) :
@@ -156,19 +180,19 @@ theorem Replay.events {G X : Graph Q} {A : List (Ev Q)} (h : Replay tie P G A X)
     simp only [Finset.mem_union, Finset.mem_insert]
     tauto
 
-namespace LoopInv
+namespace LoopInvN
 
 variable {c₀ c : Config Q} {Gt X : Graph Q} {r₀ p₀ : Ev Q} {A : List (Ev Q)}
 
-theorem mem_X (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X) {x : Ev Q} :
+theorem mem_X (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X) {x : Ev Q} :
     x ∈ X.events ↔ x ∈ (prefixExt c₀.G Gt p₀).events ∨ x ∈ A := by
   rw [(maxCompletion_replay hI.mc).events, Finset.mem_union, List.mem_toFinset]
 
-/-- **The M1 obligations `DelHyp` (a)–(i)** from the loop
+/-- **The obligations `DelHyp` (a)–(i)** from the loop
 invariant at the break (`next(c) = p₀`) and the two break facts of Must's `GetNextRev`
 (`brk_porf`: a causal predecessor of `p₀` in `H` is in `G_p`; `brk_porf'` with the break graph
 `c.G = X`: an event of `c` outside `G_s` and `A` is causally before `p₀` in `H`). -/
-theorem delHyp (hx : Ctx M P c₀ Gt r₀ p₀) (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X)
+theorem delHyp (hx : CtxN M P next J c₀ Gt r₀ p₀) (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X)
     (hporf : ∀ x, (c.add p₀ none none none).G.porf x p₀ → x ∈ (prefixExt c₀.G Gt p₀).events)
     (hporf' : ∀ x ∈ c.G.events, x ∉ c₀.order → x ∉ A → (c.add p₀ none none none).G.porf x p₀) :
     DelHyp c c₀.order A r₀ p₀ where
@@ -185,7 +209,7 @@ theorem delHyp (hx : Ctx M P c₀ Gt r₀ p₀) (hI : LoopInv M tie P c₀ Gt r�
 
 /-- **The replay base is `G_p`** (Must's `base_eq`): with `c.G = X` at the break, the base
 `K = H.E \ (Deleted ∪ {r₀, p₀})` of the revisit of `r₀` by `p₀` is `G_p.E`. -/
-theorem mem_base_eq (hx : Ctx M P c₀ Gt r₀ p₀) (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X)
+theorem mem_base_eq (hx : CtxN M P next J c₀ Gt r₀ p₀) (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X)
     (hcX : c.G = X)
     (hporf : ∀ x, (c.add p₀ none none none).G.porf x p₀ → x ∈ (prefixExt c₀.G Gt p₀).events)
     (hporf' : ∀ x ∈ c.G.events, x ∉ c₀.order → x ∉ A → (c.add p₀ none none none).G.porf x p₀)
@@ -200,7 +224,7 @@ theorem mem_base_eq (hx : Ctx M P c₀ Gt r₀ p₀) (hI : LoopInv M tie P c₀ 
     exact ⟨Or.inl h, fun hxA => hI.disj x hxA h⟩
 
 /-- `r₀ :: delList = A` (Must's `delList_eq`), under the same hypotheses. -/
-theorem delList_eq (hx : Ctx M P c₀ Gt r₀ p₀) (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X)
+theorem delList_eq (hx : CtxN M P next J c₀ Gt r₀ p₀) (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X)
     (hporf : ∀ x, (c.add p₀ none none none).G.porf x p₀ → x ∈ (prefixExt c₀.G Gt p₀).events)
     (hporf' : ∀ x ∈ c.G.events, x ∉ c₀.order → x ∉ A → (c.add p₀ none none none).G.porf x p₀) :
     r₀ :: (c.add p₀ none none none).delList r₀ p₀ = A :=
@@ -210,31 +234,32 @@ theorem delList_eq (hx : Ctx M P c₀ Gt r₀ p₀) (hI : LoopInv M tie P c₀ G
 `G_t` that has been added during the loop is deferred (`q ∈ A`); at the break, with the two
 break facts, it is deleted by the revisit unless it is `r₀`. A reader not yet added is not in
 `H` and is added after the revisit. -/
-theorem reader_mem_A (hx : Ctx M P c₀ Gt r₀ p₀) (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X)
+theorem reader_mem_A (hx : CtxN M P next J c₀ Gt r₀ p₀) (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X)
     {q : Ev Q} (hq : Gt.mrf q = some (.w p₀)) (hqc : q ∈ c.G.events) : q ∈ A := by
   rcases hI.mem_X.mp (hI.pfx.events_subset hqc) with h | h
   · exact absurd h (case2_readers_outX hx.dom.pfx hx.nmem hq).2
   · exact h
 
-theorem reader_mem_del (hx : Ctx M P c₀ Gt r₀ p₀) (hI : LoopInv M tie P c₀ Gt r₀ p₀ c A X)
+theorem reader_mem_del (hx : CtxN M P next J c₀ Gt r₀ p₀) (hI : LoopInvN M tie P J c₀ Gt r₀ p₀ c A X)
     (hporf : ∀ x, (c.add p₀ none none none).G.porf x p₀ → x ∈ (prefixExt c₀.G Gt p₀).events)
     (hporf' : ∀ x ∈ c.G.events, x ∉ c₀.order → x ∉ A → (c.add p₀ none none none).G.porf x p₀)
     {q : Ev Q} (hq : Gt.mrf q = some (.w p₀)) (hqc : q ∈ c.G.events) (hqr : q ≠ r₀) :
     q ∈ (c.add p₀ none none none).del r₀ p₀ :=
   ((hI.delHyp hx hporf hporf').del_iff hI.inv).mpr ⟨hI.reader_mem_A hx hq hqc, hqr⟩
 
-end LoopInv
+end LoopInvN
 
 /-! ### Case 1 of `GetNext` (proved) -/
 
 /-- **`case1_existsX`** (Must's `case1_exists`): if the message and memory sources in `G_t` of
 `e = next(G_s)` are in `G_s` (or are `⊥`/`init`), `GetNext` takes Case 1 and its result meets
 `CallSpec`. -/
-theorem case1_existsX {c : Config Q} {Gt : Graph Q} {e : Ev Q} (hd : CallDom M P c Gt e)
+theorem case1_existsX (hS : SchedSel M P pend next) {c : Config Q} {Gt : Graph Q} {e : Ev Q}
+    (hd : CallDomN M P next J c Gt e)
     (hsrc : ∀ s, Gt.rf e = some (.snd s) → s ∈ c.G.events)
     (hmsrc : ∀ w, Gt.mrf e = some (.w w) → w ∈ c.G.events) :
-    ∃ S c', GetNext M tie P (.call c Gt) S c' ∧ CallSpec M tie P c Gt e S c' := by
-  obtain ⟨c', hs, hord, hG, hp'⟩ := next_prefix_case1X hd.pfx hd.next hd.mem hsrc hmsrc
+    ∃ S c', GetNextN M tie P next (.call c Gt) S c' ∧ CallSpecN M tie P next c Gt e S c' := by
+  obtain ⟨c', hs, hord, hG, hp'⟩ := next_prefix_case1X hS hd.pfx hd.next hd.mem hsrc hmsrc
   have he' : e ∈ c'.G.events := by
     rw [hG, restrict_events]
     exact Finset.mem_inter.mpr ⟨hd.mem, Finset.mem_insert_self _ _⟩
@@ -242,8 +267,8 @@ theorem case1_existsX {c : Config Q} {Gt : Graph Q} {e : Ev Q} (hd : CallDom M P
     rw [hG, restrict_events]
     exact fun x hx => Finset.mem_inter.mpr ⟨hd.pfx.events_subset hx, Finset.mem_insert_of_mem hx⟩
   have hpc : Pfx M P c.G c'.G := Pfx.of_between hd.pfx hp' hsub
-  have heG : e ∉ c.G.events := hd.inv.wf.not_mem_of_idx_eq_cnt (P.idx_of_nextEv (nextEv_of_nextP hd.next))
-  refine ⟨[c'], c', .case1 hs hp', ⟨.single hs.stepX, hp', ⟨hpc, fun h => heG (h ▸ he')⟩, he',
+  have heG : e ∉ c.G.events := hd.inv.wf.not_mem_of_idx_eq_cnt (hS.nextEv_of_next hd.next).2
+  refine ⟨[c'], c', .case1 hs hp', ⟨.single hs.stepN, hp', ⟨hpc, fun h => heG (h ▸ he')⟩, he',
     hord ▸ List.prefix_refl _, fun d hd' => ?_⟩⟩
   rw [List.mem_singleton] at hd'
   subst hd'
@@ -381,10 +406,34 @@ theorem availM_stable {G G' : Graph Q} (hp : Pfx M P G G') {e : Ev Q}
     · exact Or.inl hB
 
 /-- An available event of a prefix of a full graph is in the full graph. -/
-theorem mem_of_nextP_of_full {G Gf : Graph Q} (hp : Pfx M P G Gf)
+theorem mem_of_nextP_of_full {M : Model Q} {G Gf : Graph Q} (hp : Pfx M P G Gf)
     (hf : M.FullM P Gf) {e : Ev Q} (hn : M.nextP P G = some e) : e ∈ Gf.events := by
   by_contra he
   have := availM_stable hp (Model.mem_availM_of_nextP hn) he
+  rw [show M.toModelX.availM P Gf = [] from hf] at this
+  exact List.not_mem_nil this
+
+/-- The scheduler `nextP` of a model satisfies the selection contract. -/
+theorem Model.schedSel (M : Model Q) (P : Program Q) :
+    SchedSel M.toModelX P (fun _ _ => False) (M.nextP P) :=
+  schedSel_nextP M.toModelX P
+
+/-- A graph with a usable event has a chosen event (`nextP_isSome_of_mem`). -/
+theorem SchedSel.isSome_of_mem (hS : SchedSel M P pend next) {G : Graph Q} {y : Ev Q}
+    (h : y ∈ M.availM P G) : ∃ e, next G = some e := by
+  cases hn : next G with
+  | some e => exact ⟨e, rfl⟩
+  | none =>
+    have hf : M.FullM P G := (hS.none_iff G).mp hn
+    unfold ModelX.FullM at hf
+    rw [hf] at h
+    exact absurd h (List.not_mem_nil)
+
+/-- The chosen event of a prefix of a full graph is in the full graph (`mem_of_nextP_of_full`). -/
+theorem SchedSel.next_mem_of_full (hS : SchedSel M P pend next) {G Gf : Graph Q}
+    (hp : Pfx M P G Gf) (hf : M.FullM P Gf) {e : Ev Q} (hn : next G = some e) : e ∈ Gf.events := by
+  by_contra he
+  have := availM_stable hp (hS.avail G e hn) he
   rw [show M.availM P Gf = [] from hf] at this
   exact List.not_mem_nil this
 
@@ -392,11 +441,11 @@ end Mixed.Pf
 
 #print axioms Mixed.Pf.Pfx.avail_of_next
 #print axioms Mixed.Pf.exists_avail_of_sPfx
-#print axioms Mixed.Pf.LoopInv.delHyp
-#print axioms Mixed.Pf.LoopInv.mem_base_eq
-#print axioms Mixed.Pf.LoopInv.delList_eq
-#print axioms Mixed.Pf.LoopInv.reader_mem_A
-#print axioms Mixed.Pf.LoopInv.reader_mem_del
+#print axioms Mixed.Pf.LoopInvN.delHyp
+#print axioms Mixed.Pf.LoopInvN.mem_base_eq
+#print axioms Mixed.Pf.LoopInvN.delList_eq
+#print axioms Mixed.Pf.LoopInvN.reader_mem_A
+#print axioms Mixed.Pf.LoopInvN.reader_mem_del
 #print axioms Mixed.Pf.exists_src_iff
 #print axioms Mixed.Pf.availM_stable
 #print axioms Mixed.Pf.case1_existsX

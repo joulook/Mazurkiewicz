@@ -2,24 +2,26 @@ import Mazurkiewicz.Mixed.Proof.Reflect
 import Mazurkiewicz.Mixed.Witness
 
 /-!
-# Mixed M1: correspondence with the M0 explorer
+# Mixed: correspondence with the reference explorer
 
-`toPf` translates an M0 graph (`Mixed/Graph.lean`: identity-indexed array, one location, initial
-value `0`) into a proof-level graph `Pf.Graph Pred`:
+`toPf` translates a reference graph (`Mixed/Graph.lean`: identity-indexed array, one location,
+initial value `0`) into a proof-level graph `Pf.Graph Pred`:
 
 * labels: `load ↦ R(0)`, `store v ↦ W(0,v)`, `send t v ↦ S_asyn(t,v)`, `recvB p ↦ R_⟨asyn,b⟩(p)`,
   `recvNB p ↦ R_⟨asyn,nb⟩(p)`, `choose ↦ ND_{0,1}`, `block`, `error`; `v ∈ p` is `p.mem v`;
 * an event is `⟨tid, idx, lab⟩`; its sources are looked up in the array (first entry with that
-  translated event) and source identities are resolved with M0's `find?` (an unresolved identity
-  becomes a `block` event that is not in the graph, so the graph is not well-formed);
-* `co 0` is M0's `co` resolved likewise, `co x = []` for `x ≠ 0`;
+  translated event) and source identities are resolved with the reference explorer's `find?` (an
+  unresolved identity becomes a `block` event that is not in the graph, so the graph is not
+  well-formed);
+* `co 0` is the reference explorer's `co` resolved likewise, `co x = []` for `x ≠ 0`;
 * the initial value `0` is `Program.init` (the initial memory is a field of the program), not part of the graph.
 
 Proved (`wfPfB_iff`, `consPfB_iff`): the Bool tests `wfPfB`, `consPfB` decide `Wf` and
 `Model.ConsSC` of the translated graph. They are computed with `#guard` (evaluation, no
-`native_decide`) and compared with M0's `wfB ∧ acyclic porfMasks` and `consB .ref` on every
-candidate graph (before M0's consistency filter) of every configuration that M0 reaches on the
-witnesses K1-K12. That comparison is a check, not a proof.
+`native_decide`) and compared with the reference explorer's `wfB ∧ acyclic porfMasks` and `consB
+.ref` on every candidate graph (before the reference explorer's consistency filter) of every
+configuration that the reference explorer reaches on the witnesses K1-K12. That comparison is a
+check, not a proof.
 -/
 
 set_option linter.unusedSectionVars false
@@ -32,7 +34,7 @@ open Mixed.Pf (Ev Lab)
 instance : Membership Val Pred := ⟨fun p v => p.mem v = true⟩
 instance (v : Val) (p : Pred) : Decidable (v ∈ p) := inferInstanceAs (Decidable (p.mem v = true))
 
-/-- The label of an M0 action. -/
+/-- The label of a reference action. -/
 def lab : Act → Lab Pred
   | .load => .mem (.read 0)
   | .store v => .mem (.write 0 v)
@@ -43,7 +45,7 @@ def lab : Act → Lab Pred
   | .block => .msg .block
   | .error => .msg .error
 
-/-- The proof-level event of an M0 event. -/
+/-- The proof-level event of a reference event. -/
 def ev (x : XE) : Ev Pred := ⟨x.tid, x.idx, lab x.act⟩
 
 /-- The event with an identity (a `block` event outside the graph if there is none). -/
@@ -55,7 +57,7 @@ def evOf (g : Graph) (id : EvId) : Ev Pred :=
 /-- The events, in array order. -/
 def evs (g : Graph) : List (Ev Pred) := g.evs.toList.map ev
 
-/-- The M0 entry of a proof-level event. -/
+/-- The reference entry of a proof-level event. -/
 def xe? (g : Graph) (e : Ev Pred) : Option XE := g.evs.toList.find? (fun x => decide (ev x = e))
 
 /-- The translation. -/
@@ -104,9 +106,9 @@ theorem consPfB_iff (g : Graph) : consPfB g = true ↔ Pf.Model.ConsSC (toPf g) 
 /-- The thread order. -/
 def order (P : Prog) : List Tid := List.range P.codes.size
 
-/-- The revisit successors of M0 before its consistency filter: a copy of `revisits .ref .least`
-that also keeps the targets failing the guards and the successors failing `consB`
-(`revisits` itself is unchanged). -/
+/-- The revisit successors of the reference explorer before its consistency filter: a copy of
+`revisits .ref .least` that also keeps the targets failing the guards and the successors failing
+`consB` (`revisits` itself is unchanged). -/
 def revisitCands (H : Graph) : List Graph := Id.run do
   let n := H.evs.size
   let l := n - 1
@@ -131,8 +133,8 @@ def revisitCands (H : Graph) : List Graph := Id.run do
         out := out.push { evs := evs, co := K.co }
   return out.toList
 
-/-- The successors of M0, before its consistency filter (a copy of `succs` without
-`keepCons`, with `revisitCands` for the revisits). -/
+/-- The successors of the reference explorer, before its consistency filter (a copy of `succs`
+without `keepCons`, with `revisitCands` for the revisits). -/
 def candidates (P : Prog) (g : Graph) : List Graph :=
   match nextX P (order P) g with
   | none => []
@@ -154,7 +156,7 @@ def candidates (P : Prog) (g : Graph) : List Graph :=
     | .choose => [0, 1].map fun v => { g with evs := g.evs.push { e with nd := some v } }
     | _ => [{ g with evs := g.evs.push e }]
 
-/-- The configurations M0 reaches in at most `n` steps (with repetitions). -/
+/-- The configurations the reference explorer reaches in at most `n` steps (with repetitions). -/
 def reach (P : Prog) : Nat → List Graph → List Graph → List Graph
   | 0, _, acc => acc
   | n + 1, front, acc =>
@@ -163,7 +165,7 @@ def reach (P : Prog) : Nat → List Graph → List Graph → List Graph
       | none => []
     reach P n next (acc ++ next)
 
-/-- The candidate graphs of the configurations M0 reaches on `P`. -/
+/-- The candidate graphs of the configurations the reference explorer reaches on `P`. -/
 def allCands (P : Prog) : List Graph :=
   let rs := reach P 12 [{}] [{}]
   rs ++ rs.flatMap (candidates P)
@@ -190,7 +192,7 @@ def mutants (g : Graph) : List Graph :=
     | a :: t => [({ g with co := t } : Graph), ({ g with co := a :: a :: t } : Graph)]
   perEv ++ coPerms ++ coBad
 
-/-- M0's tests and the reflected tests agree on `g`. -/
+/-- The reference explorer's tests and the reflected tests agree on `g`. -/
 def agree (g : Graph) : Bool :=
   (g.consB .ref == consPfB g) && ((g.wfB && Graph.acyclic (g.porfMasks .ref)) == wfPfB g)
 
@@ -236,15 +238,16 @@ def statsRv : Nat × Nat :=
 Every thread order of each program (`perms`), the K-witnesses plus five programs with competing
 sends, several stores (`co` positions) and non-empty deleted sets. For every revisit candidate
 (guard-passing or not, consistent or not) of every configuration reached under that order, the
-guard of M0 (`revCond .ref .least`, recomputed here from M0's own function) and `consB` are
-recorded. The counts below are split by the kind of the revisiting event (store, send), guard
-pass/fail and `consB` pass/fail, and are over **distinct** graphs (by M0's `sig`, so repetitions
-across orders do not inflate them). They are observed values pinned as a regression, not
-hand-derived; the substantive assertions are agreement on every candidate and its mutants, and
-non-emptiness of every class. -/
+guard of the reference explorer (`revCond .ref .least`, recomputed here from the reference
+explorer's own function) and `consB` are recorded. The counts below are split by the kind of the
+revisiting event (store, send), guard pass/fail and `consB` pass/fail, and are over **distinct**
+graphs (by the reference explorer's `sig`, so repetitions across orders do not inflate them). They
+are observed values pinned as a regression, not hand-derived; the substantive assertions are
+agreement on every candidate and its mutants, and non-emptiness of every class. -/
 
-/-- The revisit candidates of `H` with the kind of the revisiting event (`true`: store), M0's
-guard, and the candidate graph (a copy of `revisitCands` that also records the guard). -/
+/-- The revisit candidates of `H` with the kind of the revisiting event (`true`: store), the
+reference explorer's guard, and the candidate graph (a copy of `revisitCands` that also records the
+guard). -/
 def revisitCandsG (H : Graph) : List (Bool × Bool × Graph) := Id.run do
   let n := H.evs.size
   let l := n - 1
@@ -271,7 +274,8 @@ def revisitCandsG (H : Graph) : List (Bool × Bool × Graph) := Id.run do
         out := out.push (false, guard, { evs := evs, co := K.co })
   return out.toList
 
-/-- The configurations M0 reaches in at most `n` steps under the thread order `o`. -/
+/-- The configurations the reference explorer reaches in at most `n` steps under the thread order
+`o`. -/
 def reachO (P : Prog) (o : List Tid) : Nat → List Graph → List Graph → List Graph
   | 0, _, acc => acc
   | n + 1, front, acc =>
@@ -339,7 +343,8 @@ def rvTotals : Nat × Nat := (allRv.length, distinctRv.length)
 #eval rvClass true
 #eval rvClass false
 
--- agreement of M0's tests with the reflected ones on every distinct candidate and its mutants
+-- agreement of the reference explorer's tests with the reflected ones on every distinct candidate
+-- and its mutants
 #guard distinctRv.all fun x => agree x.2.2 && (mutants x.2.2).all agree
 -- every class is populated, for both kinds
 #guard [true, false].all fun b =>

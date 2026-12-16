@@ -1,7 +1,7 @@
 import Mazurkiewicz.Mixed.Proof.Frozen
 
 /-!
-# Mixed M2: paths, containment, frozen causal pasts (Must's `OptimalUnique.lean`, part 1)
+# Mixed: paths, containment, frozen causal pasts (Must's `OptimalUnique.lean`, part 1)
 
 Mirrors `Must/OptimalUnique.lean` lines 38–498: indexed paths (`pt`), containment with the
 same sources (`Sub`, now with memory sources and the restricted `co` order), the frozen causal
@@ -20,54 +20,62 @@ namespace Mixed.Pf
 open Relation Graph Config
 
 variable {Q : Type} [DecidableEq Q] [Membership Val Q]
-variable {M : Model Q} {P : Program Q} {tie : Tie Q}
+variable {M M' : ModelX Q} {P : Program Q} {tie : Tie Q} {next : Graph Q → Option (Ev Q)}
+  {pend : Graph Q → Ev Q → Prop}
 
 /-! ### Paths as lists of configurations -/
 
-namespace StepSeq
+theorem StepSeqN.invE (hS : SchedSel M P pend next) {c c₁ : Config Q} {S : List (Config Q)}
+    (h : StepSeqN M tie next c S c₁) (hc : c.InvE M P) : c₁.InvE M P ∧ ∀ d ∈ S, d.InvE M P :=
+  StepSeqN.preserve (I := fun d => d.InvE M P) (fun _ _ hs hd => StepN.invE hS hs hd) h hc
+
+namespace StepSeqN
 
 variable {c d : Config Q} {πs : List (Config Q)}
 
-theorem getElem_length (h : StepSeq M tie P c πs d) :
+theorem getElem_length (h : StepSeqN M tie next c πs d) :
     (c :: πs)[πs.length]'(by simp) = d := by
   induction h with
   | nil => rfl
   | cons _ _ ih => simpa using ih
 
-theorem step (h : StepSeq M tie P c πs d) {i : ℕ} (hi : i < πs.length) :
-    StepX M tie P ((c :: πs)[i]'(by simp; omega)) (πs[i]) := by
+theorem step (h : StepSeqN M tie next c πs d) {i : ℕ} (hi : i < πs.length) :
+    StepN M tie next ((c :: πs)[i]'(by simp; omega)) (πs[i]) := by
   induction h generalizing i with
   | nil => simp at hi
   | cons hs _ ih =>
+    change StepN M tie next _ _ at hs
     rcases i with _ | i
     · simpa using hs
     · simpa using ih (i := i) (by simpa using hi)
 
-theorem drop (h : StepSeq M tie P c πs d) {i : ℕ} (hi : i ≤ πs.length) :
-    StepSeq M tie P ((c :: πs)[i]'(by simp; omega)) (πs.drop i) d := by
+theorem drop (h : StepSeqN M tie next c πs d) {i : ℕ} (hi : i ≤ πs.length) :
+    StepSeqN M tie next ((c :: πs)[i]'(by simp; omega)) (πs.drop i) d := by
   induction h generalizing i with
   | nil => rw [List.length_nil, Nat.le_zero] at hi; subst hi; exact .nil _
   | cons hs h' ih =>
+    change StepN M tie next _ _ at hs
     rcases i with _ | i
     · exact .cons hs h'
     · simpa using ih (i := i) (by simpa using hi)
 
-theorem take (h : StepSeq M tie P c πs d) {i : ℕ} (hi : i ≤ πs.length) :
-    StepSeq M tie P c (πs.take i) ((c :: πs)[i]'(by simp; omega)) := by
+theorem take (h : StepSeqN M tie next c πs d) {i : ℕ} (hi : i ≤ πs.length) :
+    StepSeqN M tie next c (πs.take i) ((c :: πs)[i]'(by simp; omega)) := by
   induction h generalizing i with
   | nil => rw [List.length_nil, Nat.le_zero] at hi; subst hi; exact .nil _
   | cons hs h' ih =>
+    change StepN M tie next _ _ at hs
     rcases i with _ | i
     · exact .nil _
-    · simpa using StepSeq.cons hs (ih (i := i) (by simpa using hi))
+    · simpa using StepSeqN.cons hs (ih (i := i) (by simpa using hi))
 
-theorem inv_at (h : StepSeq M tie P c πs d) (hc : c.Inv M P) {i : ℕ} (hi : i ≤ πs.length) :
-    ((c :: πs)[i]'(by simp; omega)).Inv M P := by
+theorem inv_at (hS : SchedSel M P pend next) (h : StepSeqN M tie next c πs d) (hc : c.InvE M P) {i : ℕ} (hi : i ≤ πs.length) :
+    ((c :: πs)[i]'(by simp; omega)).InvE M P := by
   rcases i with _ | i
   · exact hc
-  · exact (h.inv hc).2 _ (List.getElem_mem _)
+  · exact (StepSeqN.invE hS h hc).2 _ (List.getElem_mem _)
 
-theorem getElem_of_prefix {S : List (Config Q)} {c' : Config Q} (h : StepSeq M tie P c S c')
+theorem getElem_of_prefix {S : List (Config Q)} {c' : Config Q} (h : StepSeqN M tie next c S c')
     (hp : S <+: πs) : (c :: πs)[S.length]'(by simp; have := hp.length_le; omega) = c' := by
   obtain ⟨R, rfl⟩ := hp
   have e1 : (c :: (S ++ R))[S.length]'(by simp; omega) =
@@ -75,7 +83,7 @@ theorem getElem_of_prefix {S : List (Config Q)} {c' : Config Q} (h : StepSeq M t
   rw [e1, List.getElem_append_left (by simp)]
   exact h.getElem_length
 
-end StepSeq
+end StepSeqN
 
 /-- The `i`-th configuration of `c :: πs` (`c` itself beyond the end). -/
 abbrev pt (c : Config Q) (πs : List (Config Q)) (i : ℕ) : Config Q := (c :: πs).getD i c
@@ -86,34 +94,34 @@ theorem pt_eq {c : Config Q} {πs : List (Config Q)} {i : ℕ} (hi : i ≤ πs.l
 
 theorem pt_zero {c : Config Q} {πs : List (Config Q)} : pt c πs 0 = c := rfl
 
-namespace StepSeq
+namespace StepSeqN
 
 variable {c d : Config Q} {πs : List (Config Q)}
 
-theorem step' (h : StepSeq M tie P c πs d) {i : ℕ} (hi : i < πs.length) :
-    StepX M tie P (pt c πs i) (pt c πs (i + 1)) := by
+theorem step' (h : StepSeqN M tie next c πs d) {i : ℕ} (hi : i < πs.length) :
+    StepN M tie next (pt c πs i) (pt c πs (i + 1)) := by
   rw [pt_eq hi.le, pt_eq hi]
   simpa using h.step hi
 
-theorem pt_last (h : StepSeq M tie P c πs d) : pt c πs πs.length = d := by
+theorem pt_last (h : StepSeqN M tie next c πs d) : pt c πs πs.length = d := by
   rw [pt_eq le_rfl]
   exact h.getElem_length
 
-theorem pt_inv (h : StepSeq M tie P c πs d) (hc : c.Inv M P) {i : ℕ} (hi : i ≤ πs.length) :
-    (pt c πs i).Inv M P := by
+theorem pt_inv (hS : SchedSel M P pend next) (h : StepSeqN M tie next c πs d) (hc : c.InvE M P) {i : ℕ} (hi : i ≤ πs.length) :
+    (pt c πs i).InvE M P := by
   rw [pt_eq hi]
-  exact h.inv_at hc hi
+  exact h.inv_at hS hc hi
 
-theorem segment (h : StepSeq M tie P c πs d) {i k : ℕ} (hik : i ≤ k) (hk : k ≤ πs.length) :
-    ∃ S, StepSeq M tie P (pt c πs i) S (pt c πs k) := by
+theorem segment (h : StepSeqN M tie next c πs d) {i k : ℕ} (hik : i ≤ k) (hk : k ≤ πs.length) :
+    ∃ S, StepSeqN M tie next (pt c πs i) S (pt c πs k) := by
   induction k, hik using Nat.le_induction with
   | base => exact ⟨[], .nil _⟩
   | succ k _ ih =>
     obtain ⟨S, hS⟩ := ih (by omega)
     exact ⟨_, hS.append (.single (h.step' (by omega)))⟩
 
-theorem segment_take (h : StepSeq M tie P c πs d) {k : ℕ} (hk : k ≤ πs.length) :
-    StepSeq M tie P c (πs.take k) (pt c πs k) := by
+theorem segment_take (h : StepSeqN M tie next c πs d) {k : ℕ} (hk : k ≤ πs.length) :
+    StepSeqN M tie next c (πs.take k) (pt c πs k) := by
   rw [pt_eq hk]
   exact h.take hk
 
@@ -125,8 +133,8 @@ theorem pt_mem_take {i j : ℕ} (hi : 1 ≤ i) (hij : i ≤ j) (hj : j ≤ πs.l
   exact List.mem_iff_getElem.mpr ⟨i, by simp; omega, by simp⟩
 
 /-- Every configuration of a segment `[i, k]` of a path is in a sequence from `pt i`. -/
-theorem segment_mem (h : StepSeq M tie P c πs d) {i k : ℕ} (hik : i ≤ k) (hk : k ≤ πs.length) :
-    ∃ S, StepSeq M tie P (pt c πs i) S (pt c πs k) ∧
+theorem segment_mem (h : StepSeqN M tie next c πs d) {i k : ℕ} (hik : i ≤ k) (hk : k ≤ πs.length) :
+    ∃ S, StepSeqN M tie next (pt c πs i) S (pt c πs k) ∧
       ∀ d' ∈ S, ∃ m, i < m ∧ m ≤ k ∧ d' = pt c πs m := by
   induction k, hik using Nat.le_induction with
   | base => exact ⟨[], .nil _, fun _ h => absurd h List.not_mem_nil⟩
@@ -139,7 +147,7 @@ theorem segment_mem (h : StepSeq M tie P c πs d) {i k : ℕ} (hik : i ≤ k) (h
     · rw [List.mem_singleton] at hd'
       exact ⟨k + 1, by omega, le_rfl, hd'⟩
 
-end StepSeq
+end StepSeqN
 
 theorem pt_succ_eq {c : Config Q} {πs : List (Config Q)} {i : ℕ} (hi : i < πs.length) :
     pt c πs (i + 1) = πs[i] := by
@@ -170,9 +178,12 @@ def Sub (X G : Graph Q) : Prop :=
   (∀ x ∈ X.events, x ∈ G.events ∧ G.rf x = X.rf x ∧ G.mrf x = X.mrf x ∧ G.nd x = X.nd x) ∧
     ∀ l, (G.co l).filter (fun z => decide (z ∈ X.events)) = X.co l
 
-theorem Pfx.sub {X G : Graph Q} (h : Pfx M P X G) : Sub X G :=
+theorem Graph.IsPrefixOf.sub {X G : Graph Q} (hG : G.Supp) (h : X.IsPrefixOf G) : Sub X G :=
   ⟨fun _ hx => ⟨h.events_subset hx, (h.rf_eq hx).symm, (h.mrf_eq hx).symm, (h.nd_eq hx).symm⟩,
-    fun l => (h.co_eq l).symm⟩
+    fun l => (h.co_eq hG l).symm⟩
+
+theorem Pfx.sub {X G : Graph Q} (h : Pfx M P X G) : Sub X G :=
+  h.pre.sub h.wf'.supp
 
 theorem Sub.refl (G : Graph Q) (hG : G.Supp) : Sub G G :=
   ⟨fun _ hx => ⟨hx, rfl, rfl, rfl⟩, fun l => List.filter_eq_self.mpr fun z hz => by
@@ -226,10 +237,10 @@ theorem Sub.porf_to {X G : Graph Q} (h : Sub X G) {a b : Ev Q} (hab : X.porf a b
 variable {c c' : Config Q}
 
 /-- A protected event keeps its sources and outcome under a step. -/
-theorem StepX.src_of_prot (h : StepX M tie P c c') (hc : c.Inv M P) {x : Ev Q}
+theorem StepN.src_of_prot (hS : SchedSel M P pend next) (h : StepN M tie next c c') (hc : c.InvE M P) {x : Ev Q}
     (hx : c.Prot x) : c'.G.rf x = c.G.rf x ∧ c'.G.mrf x = c.G.mrf x ∧ c'.G.nd x = c.G.nd x := by
   have hxE := hx.mem hc
-  obtain ⟨e, -, hA | ⟨r, hA, hH, hg, hR, -, hread, -⟩⟩ := h.shape hc
+  obtain ⟨e, -, hA | ⟨r, hA, hH, hg, hR, -, hread, -⟩⟩ := h.shape hS hc
   · exact hA.src x fun h' => hA.nmem (h' ▸ hxE)
   · have hxH := hA.prot hc hx
     have hxd := prot_not_del hH hg hread hxH
@@ -241,45 +252,46 @@ theorem StepX.src_of_prot (h : StepX M tie P c c') (hc : c.Inv M P) {x : Ev Q}
     exact ⟨h1.trans h3, h2.trans h4, (hR.nd x hxc').trans h5⟩
 
 /-- A step of causality of the successor into a protected event is one of `c`. -/
-theorem StepX.porfStep_rev_of_prot (h : StepX M tie P c c') (hc : c.Inv M P) {u v : Ev Q}
+theorem StepN.porfStep_rev_of_prot (hS : SchedSel M P pend next) (h : StepN M tie next c c') (hc : c.InvE M P) {u v : Ev Q}
     (hv : c.Prot v) (huv : c'.G.porfStep u v) : c.G.porfStep u v := by
   have hvE := hv.mem hc
-  obtain ⟨e, -, hA | ⟨r, hA, hH, hg, hR, -, hread, -⟩⟩ := h.shape hc
+  obtain ⟨e, -, hA | ⟨r, hA, hH, hg, hR, -, hread, -⟩⟩ := h.shape hS hc
   · exact hA.porfStep_rev hc huv hvE
   · have hvr : v ≠ r := fun h' => not_prot_r hH hg hread (h' ▸ hA.prot hc hv)
     exact hA.porfStep_rev hc (hR.porfStep_rev huv hvr) hvE
 
 /-- The causal past of a protected event does not grow under a step. -/
-theorem StepX.porf_rev_of_prot (h : StepX M tie P c c') (hc : c.Inv M P) {a b : Ev Q}
+theorem StepN.porf_rev_of_prot (hS : SchedSel M P pend next) (h : StepN M tie next c c') (hc : c.InvE M P) {a b : Ev Q}
     (hb : c.Prot b) (hab : c'.G.porf a b) : c.G.porf a b := by
   induction hab with
-  | single huv => exact .single (h.porfStep_rev_of_prot hc hb huv)
+  | single huv => exact .single (h.porfStep_rev_of_prot hS hc hb huv)
   | @tail v b' _ hvb ih =>
-    have h1 := h.porfStep_rev_of_prot hc hb hvb
+    have h1 := h.porfStep_rev_of_prot hS hc hb hvb
     obtain ⟨x', y, hbx, hy⟩ := hb
     exact .tail (ih ⟨x', y, .head h1 hbx, hy⟩) h1
 
 /-- Along a sequence of steps a protected event keeps its causal past, and the events of its
 causal past and itself keep their sources and outcomes (Must's `StepSeq.prot_frozen`). -/
-theorem StepSeq.prot_frozen (hT : TieQ9 M tie) {a b : Config Q} {S : List (Config Q)}
-    (h : StepSeq M tie P a S b) (ha : a.Inv M P) {x : Ev Q} (hx : a.Prot x) :
+theorem StepSeqN.prot_frozen (hS : SchedSel M P pend next) (hT : TieQ9E M' tie) {a b : Config Q} {S : List (Config Q)}
+    (h : StepSeqN M tie next a S b) (ha : a.InvE M P) {x : Ev Q} (hx : a.Prot x) :
     (∀ y, a.G.porf y x ↔ b.G.porf y x) ∧
       ∀ y, (y = x ∨ a.G.porf y x) →
         b.G.rf y = a.G.rf y ∧ b.G.mrf y = a.G.mrf y ∧ b.G.nd y = a.G.nd y := by
   induction h with
   | nil => exact ⟨fun _ => Iff.rfl, fun _ _ => ⟨rfl, rfl, rfl⟩⟩
   | @cons a₁ b₁ d₁ S₁ hs _ ih =>
-    obtain ⟨-, hxb⟩ := hs.prot hT ha hx
-    obtain ⟨ih1, ih2⟩ := ih (hs.inv ha) hxb
+    change StepN M tie next _ _ at hs
+    obtain ⟨-, hxb⟩ := StepN.prot hS hT hs ha hx
+    obtain ⟨ih1, ih2⟩ := ih (StepN.invE hS hs ha) hxb
     have hporf : ∀ y, a₁.G.porf y x ↔ b₁.G.porf y x := fun y =>
-      ⟨fun h' => hs.porf_of_prot ha hx h', fun h' => hs.porf_rev_of_prot ha hx h'⟩
+      ⟨fun h' => hs.porf_of_prot hS ha hx h', fun h' => hs.porf_rev_of_prot hS ha hx h'⟩
     refine ⟨fun y => (hporf y).trans (ih1 y), fun y hy => ?_⟩
     have hyp : a₁.Prot y := by
       rcases hy with rfl | hy
       · exact hx
       · obtain ⟨x', y', hxx, hb⟩ := hx
         exact ⟨x', y', hy.to_reflTransGen.trans hxx, hb⟩
-    have h1 := hs.src_of_prot ha hyp
+    have h1 := hs.src_of_prot hS ha hyp
     have h2 := ih2 y (hy.imp id fun h' => (hporf y).mp h')
     exact ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.trans h1.2.2⟩
 
@@ -294,11 +306,11 @@ def AfterJ (c : Config Q) (e : Ev Q) (src : Option (Src Q)) (msrc : Option (MSrc
 
 /-- Must's `after_frozen_step`. -/
 theorem after_frozen_step {c a₁ b : Config Q} {e : Ev Q} {src : Option (Src Q)}
-    {msrc : Option (MSrc Q)} {out : Option Val} (hc : c.Inv M P) (hs : StepX M tie P a₁ b)
-    (hai : a₁.Inv M P) (hfa : Frozen c.order.length c a₁) (hfb : Frozen c.order.length c b)
+    {msrc : Option (MSrc Q)} {out : Option Val} (hS : SchedSel M P pend next) (hc : c.InvE M P) (hs : StepN M tie next a₁ b)
+    (hai : a₁.InvE M P) (hfa : Frozen c.order.length c a₁) (hfb : Frozen c.order.length c b)
     (hJa : AfterJ c e src msrc out a₁) : AfterJ c e src msrc out b := by
   have hea : e ∈ a₁.G.events := (hai.mem e).mp (hJa.1.subset (by simp))
-  obtain ⟨e', -, hA | ⟨r', hA, hH, hg, hR, -, hread, -⟩⟩ := hs.shape hai
+  obtain ⟨e', -, hA | ⟨r', hA, hH, hg, hR, -, hread, -⟩⟩ := hs.shape hS hai
   · have hee' : e ≠ e' := fun h' => hA.nmem (h' ▸ hea)
     obtain ⟨h1, h2, h3⟩ := hA.src e hee'
     refine ⟨prefix_addLike hA hJa.1, h3.trans hJa.2.1, ?_⟩
@@ -346,21 +358,21 @@ theorem after_frozen_step {c a₁ b : Config Q} {e : Ev Q} {src : Option (Src Q)
 
 /-- The first step from a configuration that stays frozen is a non-revisit step (Must's
 `first_step_nr`). -/
-theorem first_step_nr {c p : Config Q} (hc : c.Inv M P) (h : StepX M tie P c p)
-    (hfr : ∀ y ∈ c.G.events, p.G.rf y = c.G.rf y ∧ p.G.mrf y = c.G.mrf y) : StepNR M P c p := by
+theorem first_step_nr {c p : Config Q} (hS : SchedSel M P pend next) (hc : c.InvE M P)
+    (h : StepN M tie next c p)
+    (hfr : ∀ y ∈ c.G.events, p.G.rf y = c.G.rf y ∧ p.G.mrf y = c.G.mrf y) : StepNRN M next c p := by
   cases h with
   | @nr e src msrc out hnr => exact Or.inl ⟨e, src, msrc, out, hnr, rfl⟩
   | @nrW e x wp hn hx hv hcons => exact Or.inr ⟨e, x, wp, hn, hx, hv, hcons, rfl⟩
-  | @revS e r hn hS hg hcons =>
+  | @revS e r hn hS' hg hcons =>
     exfalso
-    have hA := addLike_add hc hn none none none
+    have hA := addLike_addN hS hc hn none none none
     have hrc : r ∈ c.G.events := by
       have := hg.mem
       rw [hA.events, Finset.mem_insert] at this
       exact this.resolve_left hg.kinds.2.2
-    obtain ⟨t, ht⟩ := Model.exists_nextEv_of_nextP hn
-    have hH := hc.add ht (M.ext_send _ _ hc.cons (P.idx_of_nextEv ht) hS)
-    have hR := revShapeS hH hg hS
+    have hH := invS_iff.mp (guard_invS hc (hS.nextEv_of_next hn).1 (Or.inl hS')).1
+    have hR := revShapeS hH hg hS'
     rcases hR.rd with ⟨-, h⟩ | ⟨-, h⟩
     · rw [(hfr r hrc).1] at h
       exact hA.nmem (hc.wf.rf_mem _ _ h)
@@ -368,13 +380,12 @@ theorem first_step_nr {c p : Config Q} (hc : c.Inv M P) (h : StepX M tie P c p)
       exact hA.nmem (hc.wf.mrf_mem _ _ h).1
   | @revW e r x wp hn hx hg hv hcons =>
     exfalso
-    have hA := addLike_add hc hn none none none
+    have hA := addLike_addN hS hc hn none none none
     have hrc : r ∈ c.G.events := by
       have := hg.mem
       rw [hA.events, Finset.mem_insert] at this
       exact this.resolve_left hg.kinds.2.2
-    obtain ⟨t, ht⟩ := Model.exists_nextEv_of_nextP hn
-    have hH := hc.add ht (M.ext_write _ _ _ hc.cons (P.idx_of_nextEv ht) hx)
+    have hH := invS_iff.mp (guard_invS hc (hS.nextEv_of_next hn).1 (Or.inr hx.isWrite)).1
     have hR := revShapeW hH hg hx (by rw [hA.events]; exact Finset.mem_insert_self _ _) wp
     rcases hR.rd with ⟨-, h⟩ | ⟨-, h⟩
     · rw [(hfr r hrc).1] at h
@@ -409,7 +420,7 @@ theorem mem_insert_del_iff {H : Config Q} {r e x : Ev Q} (hx : x ∈ H.G.events)
       exact h1 ⟨hx, hxr, h2, hd⟩
 
 /-- `r :: delList` is the order filtered by `Deleted ∪ {r}` (Must's `cons_delList`). -/
-theorem cons_delList {H : Config Q} {r e : Ev Q} (hH : H.Inv M P) (hr : r ∈ H.G.events) :
+theorem cons_delList {H : Config Q} {r e : Ev Q} (hH : H.InvE M P) (hr : r ∈ H.G.events) :
     r :: H.delList r e = H.order.filter (fun x => decide (x ∈ insert r (H.del r e))) := by
   have hro : r ∈ H.order := (hH.mem r).mpr hr
   obtain ⟨pre, post, hsplit⟩ := List.append_of_mem hro
@@ -447,6 +458,21 @@ theorem cons_delList {H : Config Q} {r e : Ev Q} (hH : H.Inv M P) (hr : r ∈ H.
   rw [hsplit, List.filter_append, List.filter_append, hf1, hf2, List.filter_cons,
     List.filter_cons, hf3]
   simp [hrd]
+
+section Model
+
+variable {M : Model Q} {P : Program Q} {tie : Tie Q}
+
+/-- Along a sequence of steps a protected event keeps its causal past, and the events of its
+causal past and itself keep their sources and outcomes (Must's `StepSeq.prot_frozen`). -/
+theorem StepSeq.prot_frozen (hT : TieQ9 M tie) {a b : Config Q} {S : List (Config Q)}
+    (h : StepSeq M tie P a S b) (ha : a.Inv M P) {x : Ev Q} (hx : a.Prot x) :
+    (∀ y, a.G.porf y x ↔ b.G.porf y x) ∧
+      ∀ y, (y = x ∨ a.G.porf y x) →
+        b.G.rf y = a.G.rf y ∧ b.G.mrf y = a.G.mrf y ∧ b.G.nd y = a.G.nd y :=
+  StepSeqN.prot_frozen (schedSel_nextP M.toModelX P) hT h ha hx
+
+end Model
 
 end Mixed.Pf
 

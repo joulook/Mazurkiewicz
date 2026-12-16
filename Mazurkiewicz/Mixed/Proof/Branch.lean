@@ -1,7 +1,7 @@
 import Mazurkiewicz.Mixed.Proof.Forcing
 
 /-!
-# Mixed M2: one step is one branch; finiteness and termination (Must's `Branch.lean`, M9)
+# Mixed: one step is one branch; finiteness and termination (Must's `Branch.lean`)
 
 * `StepX.branch_inj` (Must's `StepM.branch_inj`): on a configuration with `Inv`, two enabled
   branches (`nr` with sources and outcome, `nrW` with the write position, `revS` with the

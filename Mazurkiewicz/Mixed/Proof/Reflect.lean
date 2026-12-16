@@ -3,7 +3,7 @@ import Mazurkiewicz.Lib.ReachB
 import Mazurkiewicz.Condpor.Rmw.TargetsFast
 
 /-!
-# Mixed M1: finite reflection of well-formedness and SC consistency
+# Mixed: finite reflection of well-formedness and SC consistency
 
 For a graph presented by a list `L` of its events and a list `locs` of the locations it uses
 (`rf`/`mrf`/`nd` are `none` outside `L`, `co x = []` outside `locs`), `Wf` and `ConsSC` are

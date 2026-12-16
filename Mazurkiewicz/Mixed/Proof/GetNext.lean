@@ -1,7 +1,7 @@
 import Mazurkiewicz.Mixed.Proof.Prefix
 
 /-!
-# Mixed M2: Algorithm 2 (`ProductionSequence`, `GetNext`) with coherence, as a relation
+# Mixed: Algorithm 2 (`ProductionSequence`, `GetNext`) with coherence, as a relation
 
 Mirrors `Must/GetNext.lean` (and its use of `Must/Extend.lean`'s `card_le_of_bounded`). The
 changes for memory:
@@ -28,7 +28,7 @@ namespace Mixed.Pf
 open Relation Graph
 
 variable {Q : Type} [DecidableEq Q] [Membership Val Q]
-variable {M : Model Q} {P : Program Q} {tie : Tie Q}
+variable {M : ModelX Q} {P : Program Q} {tie : Tie Q} {next : Graph Q → Option (Ev Q)}
 
 /-! ### Bounded programs (Must's `Program.Bounded`, `card_le_of_bounded`) -/
 
@@ -73,47 +73,68 @@ theorem card_le_of_bounded {G : Graph Q} (hG : G.Wf) (hE : P.Exec G) {n : ℕ}
 
 /-! ### Sequences of algorithmic steps (Must's `StepSeq`) -/
 
-/-- `S` is a sequence of algorithmic steps from `c`; `c'` is the last configuration. -/
-inductive StepSeq (M : Model Q) (tie : Tie Q) (P : Program Q) :
+/-- `S` is a sequence of steps of the search for the scheduler `next` from `c`; `c'` is the last
+configuration. -/
+inductive StepSeqN (M : ModelX Q) (tie : Tie Q) (next : Graph Q → Option (Ev Q)) :
     Config Q → List (Config Q) → Config Q → Prop
-  | nil (c : Config Q) : StepSeq M tie P c [] c
+  | nil (c : Config Q) : StepSeqN M tie next c [] c
   | cons {c d c' : Config Q} {S : List (Config Q)} :
-      StepX M tie P c d → StepSeq M tie P d S c' → StepSeq M tie P c (d :: S) c'
+      StepN M tie next c d → StepSeqN M tie next d S c' → StepSeqN M tie next c (d :: S) c'
 
-namespace StepSeq
+/-- `S` is a sequence of algorithmic steps from `c`; `c'` is the last configuration. -/
+abbrev StepSeq (M : Model Q) (tie : Tie Q) (P : Program Q) :
+    Config Q → List (Config Q) → Config Q → Prop :=
+  StepSeqN M.toModelX tie (M.nextP P)
+
+namespace StepSeqN
 
 variable {c c₁ c₂ d : Config Q} {S S₁ S₂ : List (Config Q)}
 
-theorem append (h₁ : StepSeq M tie P c S₁ c₁) (h₂ : StepSeq M tie P c₁ S₂ c₂) :
-    StepSeq M tie P c (S₁ ++ S₂) c₂ := by
+theorem append (h₁ : StepSeqN M tie next c S₁ c₁) (h₂ : StepSeqN M tie next c₁ S₂ c₂) :
+    StepSeqN M tie next c (S₁ ++ S₂) c₂ := by
   induction h₁ with
   | nil => exact h₂
   | cons hs _ ih => exact .cons hs (ih h₂)
 
-theorem single (h : StepX M tie P c d) : StepSeq M tie P c [d] d := .cons h (.nil d)
+theorem single (h : StepN M tie next c d) : StepSeqN M tie next c [d] d := .cons h (.nil d)
 
-theorem reflTransGen (h : StepSeq M tie P c S c₁) : ReflTransGen (StepX M tie P) c c₁ := by
+theorem reflTransGen (h : StepSeqN M tie next c S c₁) : ReflTransGen (StepN M tie next) c c₁ := by
   induction h with
   | nil => exact .refl
   | cons hs _ ih => exact .head hs ih
 
-theorem inv (h : StepSeq M tie P c S c₁) (hc : c.Inv M P) :
-    c₁.Inv M P ∧ ∀ d ∈ S, d.Inv M P := by
+/-- An invariant preserved by every step holds along a sequence. -/
+theorem preserve {I : Config Q → Prop} (hI : ∀ a b, StepN M tie next a b → I a → I b)
+    (h : StepSeqN M tie next c S c₁) (hc : I c) : I c₁ ∧ ∀ d ∈ S, I d := by
   induction h with
   | nil => exact ⟨hc, fun _ h => absurd h List.not_mem_nil⟩
   | cons hs _ ih =>
-    obtain ⟨h1, h2⟩ := ih (hs.inv hc)
+    obtain ⟨h1, h2⟩ := ih (hI _ _ hs hc)
     refine ⟨h1, fun d hd => ?_⟩
     rcases List.mem_cons.mp hd with rfl | hd
-    · exact hs.inv hc
+    · exact hI _ _ hs hc
     · exact h2 d hd
 
-theorem reachX (h : StepSeq M tie P c S c₁) (hc : ReachX M tie P c) : ReachX M tie P c₁ :=
+theorem reachN (h : StepSeqN M tie next c S c₁) (hc : ReachN M tie next c) :
+    ReachN M tie next c₁ :=
   hc.trans h.reflTransGen
+
+end StepSeqN
+
+namespace StepSeq
+
+variable {M : Model Q} {c c₁ : Config Q} {S : List (Config Q)}
+
+theorem inv (h : StepSeq M tie P c S c₁) (hc : c.Inv M P) :
+    c₁.Inv M P ∧ ∀ d ∈ S, d.Inv M P :=
+  StepSeqN.preserve (I := fun d => d.Inv M P) (fun _ _ hs hd => StepX.inv hs hd) h hc
+
+theorem reachX (h : StepSeq M tie P c S c₁) (hc : ReachX M tie P c) : ReachX M tie P c₁ :=
+  StepSeqN.reachN h hc
 
 end StepSeq
 
-theorem ReachX.exists_stepSeq {c : Config Q} (h : ReachX M tie P c) :
+theorem ReachX.exists_stepSeq {M : Model Q} {c : Config Q} (h : ReachX M tie P c) :
     ∃ S, StepSeq M tie P Config.init S c := by
   induction h with
   | refl => exact ⟨[], .nil _⟩
@@ -149,16 +170,16 @@ theorem maxCompletion_of_unique {G X : Graph Q} {A : List (Ev Q)}
 /-! ### Non-revisit steps -/
 
 /-- A non-revisit step adds `next(c)` and appends it to the order. -/
-theorem StepNR.facts {c c' : Config Q} (h : StepNR M P c c') :
-    ∃ e, M.nextP P c.G = some e ∧ c'.G.events = insert e c.G.events ∧
+theorem StepNRN.facts {c c' : Config Q} (h : StepNRN M next c c') :
+    ∃ e, next c.G = some e ∧ c'.G.events = insert e c.G.events ∧
       c'.order = c.order ++ [e] := by
   rcases h with ⟨e, src, msrc, out, h, rfl⟩ | ⟨e, x, wp, h1, -, -, -, rfl⟩
   · exact ⟨e, h.1, rfl, rfl⟩
   · exact ⟨e, h1, rfl, rfl⟩
 
 /-- Case 1 has at most one result. -/
-theorem case1_unique {c c₁ c₂ : Config Q} {Gt : Graph Q} (h₁ : StepNR M P c c₁)
-    (h₂ : StepNR M P c c₂) (hp₁ : Pfx M P c₁.G Gt) (hp₂ : Pfx M P c₂.G Gt) : c₁ = c₂ := by
+theorem case1_unique {c c₁ c₂ : Config Q} {Gt : Graph Q} (h₁ : StepNRN M next c c₁)
+    (h₂ : StepNRN M next c c₂) (hp₁ : Pfx M P c₁.G Gt) (hp₂ : Pfx M P c₂.G Gt) : c₁ = c₂ := by
   obtain ⟨e₁, hn₁, he₁, ho₁⟩ := h₁.facts
   obtain ⟨e₂, hn₂, he₂, ho₂⟩ := h₂.facts
   rw [hn₁] at hn₂
@@ -206,7 +227,7 @@ noncomputable def Graph.availSet (G : Graph Q) (t : Tid) : Finset (Ev Q) :=
 noncomputable def availPrefix (G : Graph Q) (e : Ev Q) : Graph Q := G.restrict (G.availSet e.tid)
 
 /-- The test of line 16 with the producer `p₀`. -/
-def LoopTest (M : Model Q) (P : Program Q) (Gp : Graph Q) (p₀ : Ev Q) (G : Graph Q) (e : Ev Q) :
+def LoopTest (M : ModelX Q) (P : Program Q) (Gp : Graph Q) (p₀ : Ev Q) (G : Graph Q) (e : Ev Q) :
     Prop :=
   Pfx M P (availPrefix G e) Gp ∧ (e ∈ Gp.events ∨ e = p₀)
 
@@ -217,49 +238,54 @@ inductive Task (Q : Type)
   | call (c : Config Q) (Gt : Graph Q)
   | loop (Gp : Graph Q) (p₀ : Ev Q) (c : Config Q) (A : List (Ev Q))
 
-/-- Algorithm 2's `GetNext`, mixed (see the module docstring). -/
-inductive GetNext (M : Model Q) (tie : Tie Q) (P : Program Q) :
+/-- Algorithm 2's `GetNext`, mixed, for the scheduler `next` (see the module docstring). -/
+inductive GetNextN (M : ModelX Q) (tie : Tie Q) (P : Program Q) (next : Graph Q → Option (Ev Q)) :
     Task Q → List (Config Q) → Config Q → Prop
   /-- line 9: a non-revisit step adding `next(G_s)` stays below `G_t` -/
   | case1 {c c' : Config Q} {Gt : Graph Q} :
-      StepNR M P c c' → Pfx M P c'.G Gt → GetNext M tie P (.call c Gt) [c'] c'
+      StepNRN M next c c' → Pfx M P c'.G Gt → GetNextN M tie P next (.call c Gt) [c'] c'
   /-- case 2 for a receive `r₀` whose send `s₀` (in `G_t`) is not in `G_s` -/
   | case2S {c : Config Q} {Gt : Graph Q} {r₀ s₀ : Ev Q} {S : List (Config Q)} {c₁ : Config Q} :
-      M.nextP P c.G = some r₀ → (¬ ∃ c', StepNR M P c c' ∧ Pfx M P c'.G Gt) → r₀.IsRecv →
+      next c.G = some r₀ → (¬ ∃ c', StepNRN M next c c' ∧ Pfx M P c'.G Gt) → r₀.IsRecv →
       Gt.rf r₀ = some (.snd s₀) →
-      GetNext M tie P (.loop (prefixExt c.G Gt s₀) s₀ c []) S c₁ →
-      GetNext M tie P (.call c Gt) (S ++ [(c₁.add s₀ none none none).revisitCfgS r₀ s₀])
+      GetNextN M tie P next (.loop (prefixExt c.G Gt s₀) s₀ c []) S c₁ →
+      GetNextN M tie P next (.call c Gt) (S ++ [(c₁.add s₀ none none none).revisitCfgS r₀ s₀])
         ((c₁.add s₀ none none none).revisitCfgS r₀ s₀)
   /-- case 2 for a read `r₀` whose write `w₀` (in `G_t`) is not in `G_s`; `w₀` is placed in the
   kept graph as in `G_t` -/
   | case2W {c : Config Q} {Gt : Graph Q} {r₀ w₀ : Ev Q} {x : Loc} {wp : MSrc Q}
       {S : List (Config Q)} {c₁ : Config Q} :
-      M.nextP P c.G = some r₀ → (¬ ∃ c', StepNR M P c c' ∧ Pfx M P c'.G Gt) → r₀.IsRead →
+      next c.G = some r₀ → (¬ ∃ c', StepNRN M next c c' ∧ Pfx M P c'.G Gt) → r₀.IsRead →
       Gt.mrf r₀ = some (.w w₀) → w₀.IsWriteOf x →
-      GetNext M tie P (.loop (prefixExt c.G Gt w₀) w₀ c []) S c₁ →
+      GetNextN M tie P next (.loop (prefixExt c.G Gt w₀) w₀ c []) S c₁ →
       PosAgree ((keptG (c₁.add w₀ none none none) r₀ w₀).co x) w₀ wp
         ((Gt.co x).filter (fun z => decide (z ∈ insert w₀
           (keptG (c₁.add w₀ none none none) r₀ w₀).events))) →
-      GetNext M tie P (.call c Gt) (S ++ [(c₁.add w₀ none none none).revisitCfgW r₀ w₀ wp])
+      GetNextN M tie P next (.call c Gt) (S ++ [(c₁.add w₀ none none none).revisitCfgW r₀ w₀ wp])
         ((c₁.add w₀ none none none).revisitCfgW r₀ w₀ wp)
   /-- line 17: the producer passes the test: break -/
   | brk {Gp : Graph Q} {p₀ : Ev Q} {c : Config Q} {A : List (Ev Q)} :
-      M.nextP P c.G = some p₀ → LoopTest M P Gp p₀ c.G p₀ →
-      GetNext M tie P (.loop Gp p₀ c A) [] c
+      next c.G = some p₀ → LoopTest M P Gp p₀ c.G p₀ →
+      GetNextN M tie P next (.loop Gp p₀ c A) [] c
   /-- lines 16, 20, 21 -/
   | good {Gp : Graph Q} {p₀ : Ev Q} {c : Config Q} {A : List (Ev Q)} {e : Ev Q} {X : Graph Q}
       {S₁ : List (Config Q)} {c₁ : Config Q} {S₂ : List (Config Q)} {c₂ : Config Q} :
-      M.nextP P c.G = some e → e ≠ p₀ → LoopTest M P Gp p₀ c.G e →
+      next c.G = some e → e ≠ p₀ → LoopTest M P Gp p₀ c.G e →
       maxCompletion tie P Gp A = some X →
-      GetNext M tie P (.call c X) S₁ c₁ → GetNext M tie P (.loop Gp p₀ c₁ A) S₂ c₂ →
-      GetNext M tie P (.loop Gp p₀ c A) (S₁ ++ S₂) c₂
+      GetNextN M tie P next (.call c X) S₁ c₁ → GetNextN M tie P next (.loop Gp p₀ c₁ A) S₂ c₂ →
+      GetNextN M tie P next (.loop Gp p₀ c A) (S₁ ++ S₂) c₂
   /-- lines 18–21 -/
   | defer {Gp : Graph Q} {p₀ : Ev Q} {c : Config Q} {A : List (Ev Q)} {e : Ev Q} {X : Graph Q}
       {S₁ : List (Config Q)} {c₁ : Config Q} {S₂ : List (Config Q)} {c₂ : Config Q} :
-      M.nextP P c.G = some e → ¬ LoopTest M P Gp p₀ c.G e →
+      next c.G = some e → ¬ LoopTest M P Gp p₀ c.G e →
       maxCompletion tie P Gp (A ++ [e]) = some X →
-      GetNext M tie P (.call c X) S₁ c₁ → GetNext M tie P (.loop Gp p₀ c₁ (A ++ [e])) S₂ c₂ →
-      GetNext M tie P (.loop Gp p₀ c A) (S₁ ++ S₂) c₂
+      GetNextN M tie P next (.call c X) S₁ c₁ → GetNextN M tie P next (.loop Gp p₀ c₁ (A ++ [e])) S₂ c₂ →
+      GetNextN M tie P next (.loop Gp p₀ c A) (S₁ ++ S₂) c₂
+
+/-- Algorithm 2's `GetNext` for the scheduler `nextP`. -/
+abbrev GetNext (M : Model Q) (tie : Tie Q) (P : Program Q) :
+    Task Q → List (Config Q) → Config Q → Prop :=
+  GetNextN M.toModelX tie P (M.nextP P)
 
 theorem keptG_not_mem_co {H : Config Q} {r e : Ev Q} (x : Loc) :
     e ∉ (keptG H r e).co x := by
@@ -269,8 +295,8 @@ theorem keptG_not_mem_co {H : Config Q} {r e : Ev Q} (x : Loc) :
   simp at h
 
 /-- `GetNext` is functional (Must's `GetNext.det`; no hypothesis). -/
-theorem GetNext.det {t : Task Q} {S₁ S₂ : List (Config Q)} {c₁ c₂ : Config Q}
-    (h₁ : GetNext M tie P t S₁ c₁) (h₂ : GetNext M tie P t S₂ c₂) : S₁ = S₂ ∧ c₁ = c₂ := by
+theorem GetNextN.det {t : Task Q} {S₁ S₂ : List (Config Q)} {c₁ c₂ : Config Q}
+    (h₁ : GetNextN M tie P next t S₁ c₁) (h₂ : GetNextN M tie P next t S₂ c₂) : S₁ = S₂ ∧ c₁ = c₂ := by
   induction h₁ generalizing S₂ c₂ with
   | case1 hs hpf =>
     cases h₂ with
@@ -358,16 +384,22 @@ theorem GetNext.det {t : Task Q} {S₁ S₂ : List (Config Q)} {c₁ c₂ : Conf
       exact ⟨rfl, rfl⟩
 
 /-- `ProductionSequence(G_f)` (lines 1–7). -/
-inductive ProdSeq (M : Model Q) (tie : Tie Q) (P : Program Q) (Gf : Graph Q) :
+inductive ProdSeqN (M : ModelX Q) (tie : Tie Q) (P : Program Q) (next : Graph Q → Option (Ev Q))
+    (Gf : Graph Q) :
     Config Q → List (Config Q) → Config Q → Prop
-  | done {c : Config Q} : c.G = Gf → ProdSeq M tie P Gf c [] c
+  | done {c : Config Q} : c.G = Gf → ProdSeqN M tie P next Gf c [] c
   | step {c : Config Q} {S₁ : List (Config Q)} {c₁ : Config Q} {S₂ : List (Config Q)}
       {c₂ : Config Q} :
-      c.G ≠ Gf → GetNext M tie P (.call c Gf) S₁ c₁ → ProdSeq M tie P Gf c₁ S₂ c₂ →
-      ProdSeq M tie P Gf c (S₁ ++ S₂) c₂
+      c.G ≠ Gf → GetNextN M tie P next (.call c Gf) S₁ c₁ → ProdSeqN M tie P next Gf c₁ S₂ c₂ →
+      ProdSeqN M tie P next Gf c (S₁ ++ S₂) c₂
 
-theorem ProdSeq.det {Gf : Graph Q} {c : Config Q} {S₁ S₂ : List (Config Q)} {c₁ c₂ : Config Q}
-    (h₁ : ProdSeq M tie P Gf c S₁ c₁) (h₂ : ProdSeq M tie P Gf c S₂ c₂) :
+/-- `ProductionSequence(G_f)` for the scheduler `nextP`. -/
+abbrev ProdSeq (M : Model Q) (tie : Tie Q) (P : Program Q) (Gf : Graph Q) :
+    Config Q → List (Config Q) → Config Q → Prop :=
+  ProdSeqN M.toModelX tie P (M.nextP P) Gf
+
+theorem ProdSeqN.det {Gf : Graph Q} {c : Config Q} {S₁ S₂ : List (Config Q)} {c₁ c₂ : Config Q}
+    (h₁ : ProdSeqN M tie P next Gf c S₁ c₁) (h₂ : ProdSeqN M tie P next Gf c S₂ c₂) :
     S₁ = S₂ ∧ c₁ = c₂ := by
   induction h₁ generalizing S₂ c₂ with
   | done h =>

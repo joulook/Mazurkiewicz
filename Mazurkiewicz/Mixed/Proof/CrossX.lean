@@ -2,20 +2,22 @@ import Mazurkiewicz.Mixed.Proof.RunX
 import Mazurkiewicz.Mixed.Proof.M0Corr
 
 /-!
-# Mixed M2b (B): M0's explorer against the verified executable explorer (evidence, not proof)
+# Mixed: the reference explorer against the verified executable explorer (evidence, not proof)
 
-Must's `CrossCheck.agree` shape. For an M0 program `P`, a thread order `o` and a tie `k`, it
-runs M0's `explore .ref k P o` and the verified `exploreXC (selOf k) (progPfO P o)` and requires:
+Must's `CrossCheck.agree` shape. For a reference program `P`, a thread order `o` and a tie `k`, it
+runs the reference explorer's `explore .ref k P o` and the verified `exploreXC (selOf k) (progPfO P
+o)` and requires:
 
-* neither run exhausted its fuel; equal numbers of visits and of dead ends; M0 has no repeated
-  visit;
+* neither run exhausted its fuel; equal numbers of visits and of dead ends; the reference explorer
+  has no repeated visit;
 * the reported graphs equal, in report order and as multisets of signatures;
-* at **every** configuration the verified explorer visits, translated to an M0 graph (`toM0`:
-  events in insertion order, sources by identity, `co` of location 0), M0's `succs` and the
-  verified `succC` give the same successors: `none` together, and otherwise the same list of
-  (signature, insertion order) pairs (in order), hence the same multiset of signatures.
+* at **every** configuration the verified explorer visits, translated to a reference graph (`toM0`:
+  events in insertion order, sources by identity, `co` of location 0), the reference explorer's
+  `succs` and the verified `succC` give the same successors: `none` together, and otherwise the same
+  list of (signature, insertion order) pairs (in order), hence the same multiset of signatures.
 
-This is a **check** (`#guard`, evaluation), not a theorem: it does not prove M0 = A (C, open).
+This is a **check** (`#guard`, evaluation), not a theorem: it does not prove that the two explorers
+agree on every program.
 -/
 
 set_option linter.unusedSectionVars false
@@ -25,7 +27,7 @@ namespace Mixed.Corr
 
 open Mixed.Pf (Ev Lab)
 
-/-- The M0 action of a translated label (inverse of `lab`). -/
+/-- The reference action of a translated label (inverse of `lab`). -/
 def actOf : Lab Pred → Act
   | .mem (.read _) => .load
   | .mem (.write _ v) => .store v
@@ -48,12 +50,12 @@ def srcM : Pf.Src Pred → Src
   | .bot => .bot
   | .snd s => .snd (idOf s)
 
-/-- A proof-level event as an M0 event. -/
+/-- A proof-level event as a reference event. -/
 def xeOf (G : Pf.Graph Pred) (e : Ev Pred) : XE :=
   { tid := e.tid, idx := e.idx, act := actOf e.lab, mrf := (G.mrf e).map msrcM,
     rf := (G.rf e).map srcM, nd := G.nd e }
 
-/-- A proof-level configuration as an M0 graph (array in insertion order). -/
+/-- A proof-level configuration as a reference graph (array in insertion order). -/
 def toM0 (c : Pf.Config Pred) : Graph :=
   { evs := (c.order.map (xeOf c.G)).toArray, co := (c.G.co 0).map idOf }
 
@@ -83,10 +85,10 @@ def Mis.bad (m : Mis) : Nat :=
   m.exhausted + m.visits + m.dead + m.repeated + m.reportsList + m.reportsMs + m.succNone +
     m.succList + m.succMs
 
-/-- The (signature, order) of an M0 graph. -/
+/-- The (signature, order) of a reference graph. -/
 def key (g : Graph) : Sig × List EvId := (g.sig, g.order)
 
-/-- Compare M0 against A on one program, order and tie. -/
+/-- Compare the reference explorer against the verified explorer on one program, order and tie. -/
 def crossOne (P : Prog) (o : List Tid) (k : TieK) (fuel : Nat) (m : Mis) : Mis := Id.run do
   let s := explore .ref k P o fuel
   let R := Pf.exploreXC (selOf k) (progPfO P o) fuel

@@ -2,7 +2,7 @@ import Mazurkiewicz.Mixed.Base
 import Std.Data.HashSet
 
 /-!
-# Mixed M0: the operational oracle (`Oracle`)
+# Mixed reference explorer: the operational oracle (`Oracle`)
 
 An independent operational semantics of SC shared memory (one location `x`, initially 0) and
 asynchronous messages (an unordered bag of unconsumed sends). It imports `Base` only: from the

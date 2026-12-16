@@ -2,7 +2,7 @@ import Mazurkiewicz.Mixed.Proof.Alg
 import Mazurkiewicz.Must.Optimal
 
 /-!
-# Mixed M1: protection for writes
+# Mixed: protection for writes
 
 Mirrors `Must/Optimal.lean` (`BwRead`, `Prot`, `find_bw`, `bw_porf`, `prot_not_del`,
 `not_prot_r`). A backward read is now a message read **or a memory read** of an event later in
@@ -19,7 +19,7 @@ namespace Mixed.Pf
 open Relation Graph
 
 variable {Q : Type} [DecidableEq Q] [Membership Val Q]
-variable {M : Model Q} {P : Program Q} {tie : Tie Q}
+variable {M : ModelX Q} {P : Program Q} {tie : Tie Q}
 
 namespace Config
 
@@ -34,15 +34,15 @@ def Prot (c : Config Q) (x : Ev Q) : Prop :=
 variable {c : Config Q}
 
 /-- A step of causality backward in the insertion order is a (message or memory) read. -/
-theorem Inv.read_of_porfStep_lt (hc : c.Inv M P) {u v : Ev Q} (h : c.G.porfStep u v)
+theorem InvE.read_of_porfStep_lt (hc : c.InvE M P) {u v : Ev Q} (h : c.G.porfStep u v)
     (hlt : c.pos v < c.pos u) : c.G.rfRel u v ∨ c.G.mrfRel u v := by
   rcases h with h | h | h
   · exact absurd (hc.pos_lt h) (by omega)
   · exact Or.inl h
   · exact Or.inr h
 
-/-- Must's `Inv.find_bw`. -/
-theorem Inv.find_bw (hc : c.Inv M P) {p : ℕ} {a x' y : Ev Q} (ha : p < c.pos a)
+/-- Must's `InvE.find_bw`. -/
+theorem InvE.find_bw (hc : c.InvE M P) {p : ℕ} {a x' y : Ev Q} (ha : p < c.pos a)
     (h : ReflTransGen c.G.porfStep a x') (hy : c.BwRead y x') :
     ∃ u v, ReflTransGen c.G.porfStep a u ∧ c.BwRead v u ∧ p < c.pos u := by
   by_cases hx : p < c.pos x'
@@ -54,7 +54,7 @@ variable {H : Config Q} {r e : Ev Q}
 
 /-- Must's `bw_porf`: an event read backward and placed after `r` is causally before the
 revisitor `e` (a deleted send or write with a reader in `Previous` violates its guard). -/
-theorem bw_porf (hH : H.Inv M P) (hg : RevGuard tie H r e)
+theorem bw_porf (hH : H.InvE M P) (hg : RevGuard tie H r e)
     (hread : ∀ r', H.G.rf r' ≠ some (.snd e) ∧ H.G.mrf r' ≠ some (.w e)) {u v : Ev Q}
     (huv : H.BwRead v u) (hru : H.pos r < H.pos u) : H.G.porf u e := by
   by_contra hn
@@ -80,7 +80,7 @@ theorem bw_porf (hH : H.Inv M P) (hg : RevGuard tie H r e)
     exact RevCond.of_write hcond hx.isWrite v hvprev hm
 
 /-- Must's `prot_not_del`: no protected event is deleted by a guarded revisit. -/
-theorem prot_not_del (hH : H.Inv M P) (hg : RevGuard tie H r e)
+theorem prot_not_del (hH : H.InvE M P) (hg : RevGuard tie H r e)
     (hread : ∀ r', H.G.rf r' ≠ some (.snd e) ∧ H.G.mrf r' ≠ some (.w e)) {x : Ev Q}
     (hx : H.Prot x) : x ∉ H.del r e := by
   intro hd
@@ -90,7 +90,7 @@ theorem prot_not_del (hH : H.Inv M P) (hg : RevGuard tie H r e)
   exact hn (TransGen.trans_right hxu (bw_porf hH hg hread hvu hru))
 
 /-- The source of a read is a send or a write. -/
-theorem src_kind (hH : H.Inv M P) {u v : Ev Q} (h : H.G.rfRel u v ∨ H.G.mrfRel u v) :
+theorem src_kind (hH : H.InvE M P) {u v : Ev Q} (h : H.G.rfRel u v ∨ H.G.mrfRel u v) :
     u.IsSend ∨ u.IsWrite := by
   rcases h with ⟨-, hrf⟩ | ⟨-, hm⟩
   · exact Or.inl (hH.wf.rf_match _ _ hrf).isSend
@@ -98,7 +98,7 @@ theorem src_kind (hH : H.Inv M P) {u v : Ev Q} (h : H.G.rfRel u v ∨ H.G.mrfRel
     exact Or.inr hx.isWrite
 
 /-- Must's `not_prot_r`: the revisited receive or read is not protected. -/
-theorem not_prot_r (hH : H.Inv M P) (hg : RevGuard tie H r e)
+theorem not_prot_r (hH : H.InvE M P) (hg : RevGuard tie H r e)
     (hread : ∀ r', H.G.rf r' ≠ some (.snd e) ∧ H.G.mrf r' ≠ some (.w e)) : ¬ H.Prot r := by
   have hrk : r.IsRecv ∨ r.IsRead := by
     rcases hg.target with ⟨h, -⟩ | ⟨x, h, -⟩

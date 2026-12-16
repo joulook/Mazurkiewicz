@@ -3,7 +3,7 @@ import Mazurkiewicz.Must.Replay
 import Mazurkiewicz.Trust.Optimal
 
 /-!
-# Mixed M1: canonical replay, `CanonX.cons`, replay from a restriction
+# Mixed: canonical replay, `CanonX.cons`, replay from a restriction
 
 Mirrors `Must/Replay.lean` (`Canon`, `CanonStep`, `Replay`, `Canon.cons`) and the first half of
 `Must/ReplayRev.lean` (`exec_restrict`, `nextEv_restrict`, `replay_restrict_iff`,
@@ -29,7 +29,7 @@ namespace Mixed.Pf
 open Relation Graph Config
 
 variable {Q : Type} [DecidableEq Q] [Membership Val Q]
-variable {M : Model Q} {P : Program Q} {tie : Tie Q}
+variable {M : ModelX Q} {P : Program Q} {tie : Tie Q}
 
 /-! ### Canonical choices -/
 
@@ -101,8 +101,8 @@ theorem Canon.intro
     · exact h1 h
     · exact h2 h
 
-/-- The send chosen by a tie-break with Q9 (Must's `TieQ9.send_mem`). -/
-theorem TieQ9.send_mem (hT : TieQ9 M tie) (hG : G.Wf) {s : Ev Q} (hs : s ∈ G.events)
+/-- The send chosen by a tie-break with Q9 (Must's `TieQ9E.send_mem`). -/
+theorem TieQ9E.send_mem (hT : TieQ9E M tie) (hG : G.Wf) {s : Ev Q} (hs : s ∈ G.events)
     (ht : tie G e = some (s.tid, s.idx)) :
     s ∈ G.S ∧ M.cons (G.add e (some (.snd s)) none none) := by
   obtain ⟨s', hs', hc, hid⟩ := hT.1 G e _ hG.supp ht
@@ -113,13 +113,13 @@ theorem TieQ9.send_mem (hT : TieQ9 M tie) (hG : G.Wf) {s : Ev Q} (hs : s ∈ G.e
 
 /-- `CanonX.cons` (Axiom 2 with Q9, the typed extension clauses): adding the next event of a
 thread with its canonical choices to a consistent graph gives a consistent graph. -/
-theorem Canon.cons (hT : TieQ9 M tie) (hG : M.cons G) (hidx : e.idx = G.cnt e.tid)
+theorem Canon.cons {M : Model Q} (hT : TieQ9 M tie) (hG : M.cons G) (hidx : e.idx = G.cnt e.tid)
     (h : Canon tie G e src msrc out) : M.cons (G.add e src msrc out) := by
   have hGw := M.wf _ hG
   rcases e.cases_kind with hR | hS | hN | hL | hRd | hW
   · rcases hR.recvB_or_recvNB with hB | hNB
     · obtain ⟨s, hs, ht, rfl, rfl, rfl⟩ := h.recvB hB
-      exact (TieQ9.send_mem hT hGw hs ht).2
+      exact (TieQ9E.send_mem hT hGw hs ht).2
     · obtain ⟨rfl, rfl, rfl⟩ := h.recvNB hNB
       exact M.ext_bot G e hG hidx hNB
   · obtain ⟨rfl, rfl, rfl⟩ := h.other hS.not_isRecv hS.not_isND (fun h' => h'.not_isSend hS)

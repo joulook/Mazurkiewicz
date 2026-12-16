@@ -2,13 +2,13 @@ import Mazurkiewicz.Mixed.Proof.RevReplay
 import Mazurkiewicz.Must.GetNext
 
 /-!
-# Mixed M1: `del_iffX`, `delList_eqX`, `base_eqX` under explicit loop hypotheses
+# Mixed: `del_iffX`, `delList_eqX`, `base_eqX` under explicit loop hypotheses
 
 Must's `del_iff`, `delList_eq` and `base_eq` (`Must/GetNextRev.lean`) are stated under
 `GetNext`'s `LoopInv`. Here the same conclusions are proved for the mixed configuration from the
 *individual* facts that `LoopInv` supplies in Must, taken as named hypotheses (`DelHyp`). Each field
-is an obligation for M2's loop invariant; the field docs name its Must source. The proofs follow
-Must's line by line; `Must.idxOf_lt_iff_of_prefix` is reused.
+is an obligation for the loop invariant of Algorithm 2; the field docs name its Must source. The
+proofs follow Must's line by line; `Must.idxOf_lt_iff_of_prefix` is reused.
 
 * `DelHyp.del_iff`: `Deleted(H, r, e) = A \ {r}` (the causal partition);
 * `DelHyp.delList_eq`: `r :: delList(H, r, e) = A` (the ordered-list equality);
@@ -25,7 +25,7 @@ namespace Mixed.Pf
 open Relation Graph
 
 variable {Q : Type} [DecidableEq Q] [Membership Val Q]
-variable {M : Model Q} {P : Program Q}
+variable {M : ModelX Q} {P : Program Q}
 
 namespace Config
 
@@ -71,7 +71,7 @@ theorem DelHyp.r_mem (h : DelHyp c O₀ A r e) : r ∈ A := by
   obtain ⟨A', rfl⟩ := h.head
   exact List.mem_cons_self
 
-theorem DelHyp.pos (hc : c.Inv M P) (h : DelHyp c O₀ A r e) :
+theorem DelHyp.pos (hc : c.InvE M P) (h : DelHyp c O₀ A r e) :
     ∀ y ∈ (c.add e none none none).G.events, (c.add e none none none).pos r <
       (c.add e none none none).pos y ↔ y ∉ O₀ ∧ y ≠ r := by
   intro y hy
@@ -85,7 +85,7 @@ theorem DelHyp.pos (hc : c.Inv M P) (h : DelHyp c O₀ A r e) :
   exact Must.idxOf_lt_iff_of_prefix hnd (h.ord.trans (List.prefix_append _ _)) hyo
 
 /-- `del_iffX` (Must's `del_iff`): `Deleted(H, r, e) = A \ {r}`. -/
-theorem DelHyp.del_iff (hc : c.Inv M P) (h : DelHyp c O₀ A r e) {x : Ev Q} :
+theorem DelHyp.del_iff (hc : c.InvE M P) (h : DelHyp c O₀ A r e) {x : Ev Q} :
     x ∈ (c.add e none none none).del r e ↔ x ∈ A ∧ x ≠ r := by
   rw [mem_del]
   constructor
@@ -104,7 +104,7 @@ theorem DelHyp.del_iff (hc : c.Inv M P) (h : DelHyp c O₀ A r e) {x : Ev Q} :
     exact ⟨hxH, fun he => h.ne (he ▸ hxc), (h.pos hc x hxH).mpr ⟨h.disj x hxA, hxr⟩, h.np x hxA⟩
 
 /-- `delList_eqX` (Must's `delList_eq`): `r :: delList(H, r, e) = A`. -/
-theorem DelHyp.delList_eq (hc : c.Inv M P) (h : DelHyp c O₀ A r e) :
+theorem DelHyp.delList_eq (hc : c.InvE M P) (h : DelHyp c O₀ A r e) :
     r :: (c.add e none none none).delList r e = A := by
   obtain ⟨A'', hA⟩ := h.head
   have hnd := h.nodup
@@ -128,7 +128,7 @@ theorem DelHyp.delList_eq (hc : c.Inv M P) (h : DelHyp c O₀ A r e) :
   simp [hed]
 
 /-- `base_eqX` (Must's `base_eq`, event form): the replay base is `c.E \ A`. -/
-theorem DelHyp.mem_base (hc : c.Inv M P) (h : DelHyp c O₀ A r e) {x : Ev Q} :
+theorem DelHyp.mem_base (hc : c.InvE M P) (h : DelHyp c O₀ A r e) {x : Ev Q} :
     x ∈ (c.add e none none none).base r e ↔ x ∈ c.G.events ∧ x ∉ A := by
   rw [Config.mem_base, h.del_iff hc]
   simp only [Config.add, add_events, Finset.mem_insert]

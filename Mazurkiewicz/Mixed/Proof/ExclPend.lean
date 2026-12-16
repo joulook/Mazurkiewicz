@@ -79,19 +79,16 @@ theorem Graph.Wf.porf_of_read {G : Graph Q} (hG : G.Wf) {q m z : Ev Q} (hq : q.I
     · exact Or.inr h'
   · exact Or.inr (TransGen.head' (Or.inl hpo) hyz)
 
-/-- The position of the last element of a list without repetition is maximal. -/
+/-- The position of the last element of a list without repetition is maximal (from
+`List.Before.total` and `List.not_before_getLast`). -/
 theorem List.idxOf_lt_of_getLast? {α : Type*} [DecidableEq α] {l : List α} (hnd : l.Nodup)
     {a b : α} (ha : l.getLast? = some a) (hb : b ∈ l) (hba : b ≠ a) : l.idxOf b < l.idxOf a := by
-  obtain ⟨l', rfl⟩ := List.getLast?_eq_some_iff.mp ha
-  have hb' : b ∈ l' := by
-    rcases List.mem_append.mp hb with h | h
-    · exact h
-    · exact absurd (List.mem_singleton.mp h) hba
-  have ha' : a ∉ l' := fun h => by
-    have := (List.nodup_append.mp hnd).2.2 a h a (List.mem_singleton_self a)
-    exact this rfl
-  rw [List.idxOf_append_of_mem hb', List.idxOf_append_of_notMem ha', List.idxOf_cons_self]
-  simpa using List.idxOf_lt_length_of_mem hb'
+  have hne : l ≠ [] := List.ne_nil_of_mem hb
+  have hla : l.getLast hne = a := Option.some_injective _ ((List.getLast?_eq_getLast hne).symm.trans ha)
+  rcases List.Before.total hb (hla ▸ List.getLast_mem hne) hba with h | h
+  · exact h.2.2
+  · rw [← hla] at h
+    exact absurd h (List.not_before_getLast hnd hne b)
 
 /-! ### The invariants -/
 
@@ -215,25 +212,32 @@ theorem mate (hc : c.InvE M P.toProgram) (hc' : c'.G.Wf) {q w : Ev Q} (h : P.Mat
   rw [hwt, ← htr, ← hwt]
   exact hf
 
+/-- A completed pair of an add-like successor whose write is old is one of `c`. -/
+theorem rmw_old (hw : c.G.Wf) {q m : Ev Q} (h : P.RMW c'.G q m) (hme : m ≠ e) :
+    P.RMW c.G q m := by
+  obtain ⟨hq, hm, ht, hi, hR, hW, hXq, hXm⟩ := h
+  have hmc : m ∈ c.G.events := by
+    rw [hA.events, Finset.mem_insert] at hm; exact hm.resolve_left hme
+  have hqe : q ≠ e := by
+    intro hqe
+    rw [hqe] at ht hi
+    have h1 := hw.idx_lt_cnt hmc
+    rw [ht, ← hA.idx] at h1
+    omega
+  have hqc : q ∈ c.G.events := by
+    rw [hA.events, Finset.mem_insert] at hq; exact hq.resolve_left hqe
+  exact ⟨hqc, hmc, ht, hi, hR, hW, (hA.isEx_iff P hw hqc).mp hXq, (hA.isEx_iff P hw hmc).mp hXm⟩
+
 /-- A completed pair of an add-like successor is one of `c`, or its write is the added event and
 it was prospective in `c`. -/
 theorem rmw (hc : c.InvE M P.toProgram) (hn : P.nextEv c.G e.tid = some e) {q m : Ev Q}
     (h : P.RMW c'.G q m) : (m = e ∧ P.Mate c.G q e) ∨ P.RMW c.G q m := by
-  obtain ⟨hq, hm, ht, hi, hR, hW, hXq, hXm⟩ := h
-  have hqe : q ≠ e := by
-    intro hqe
-    rw [hqe] at hi ht
-    by_cases hme : m = e
-    · rw [hme] at hi; omega
-    · have hmc : m ∈ c.G.events := by
-        rw [hA.events, Finset.mem_insert] at hm; exact hm.resolve_left hme
-      have h1 := hc.wf.idx_lt_cnt hmc
-      rw [ht, ← hA.idx] at h1
-      omega
-  have hqc : q ∈ c.G.events := by
-    rw [hA.events, Finset.mem_insert] at hq; exact hq.resolve_left hqe
   by_cases hme : m = e
   · subst hme
+    obtain ⟨hq, -, ht, hi, hR, hW, hXq, hXm⟩ := h
+    have hqe : q ≠ m := fun h' => by rw [h'] at hi; omega
+    have hqc : q ∈ c.G.events := by
+      rw [hA.events, Finset.mem_insert] at hq; exact hq.resolve_left hqe
     left
     refine ⟨rfl, hqc, hR, (hA.isEx_iff P hc.wf hqc).mp hXq,
       ht ▸ tid_mem_of_nextEv hc.wf hc.exec hn, ht ▸ hn, hi, hW, ?_⟩
@@ -243,10 +247,7 @@ theorem rmw (hc : c.InvE M P.toProgram) (hn : P.nextEv c.G e.tid = some e) {q m 
       exact hA.traceBefore_eq hc.wf (Or.inr le_rfl)
     rw [h1]
     exact hXm
-  · have hmc : m ∈ c.G.events := by
-      rw [hA.events, Finset.mem_insert] at hm; exact hm.resolve_left hme
-    exact Or.inr ⟨hqc, hmc, ht, hi, hR, hW, (hA.isEx_iff P hc.wf hqc).mp hXq,
-      (hA.isEx_iff P hc.wf hmc).mp hXm⟩
+  · exact Or.inr (hA.rmw_old hc.wf h hme)
 
 end Config.AddLike
 
@@ -750,38 +751,49 @@ theorem mate_protect_revW (h : ReachE M tie P c) {w r : Ev Q}
   exact mate_protect_core (ReachE.sound h) h.pairOrd_pendOrd.1 hn' hg hpair hm
 /-! ### No completed pair straddles the base of a deferral -/
 
-/-- Two events of executions at the same place of a thread with the same trace below them are
-equal. -/
-theorem Ev.eq_of_exec {R : Program Q} {G G' : Graph Q} (hE : R.Exec G) (hE' : R.Exec G')
-    {a b : Ev Q} (ha : a ∈ G.events) (hb : b ∈ G'.events) (ht : a.tid = b.tid)
-    (hi : a.idx = b.idx)
-    (htr : G.traceBefore R.init a.tid a.idx = G'.traceBefore R.init b.tid b.idx) : a = b := by
-  have h1 := hE a ha
-  have h2 := hE' b hb
-  rw [htr, ht] at h1
-  have hl := Option.some.inj (h1.symm.trans h2)
+/-- Two events at the same place of a thread whose labels the program gives after equal traces
+are equal. -/
+theorem Ev.eq_of_step {R : Program Q} {a b : Ev Q} {u u' : List (Option Val)}
+    (ha : R.step a.tid u = some a.lab) (hb : R.step b.tid u' = some b.lab) (ht : a.tid = b.tid)
+    (hi : a.idx = b.idx) (hu : u = u') : a = b := by
+  rw [hu, ht] at ha
+  have hl := Option.some.inj (ha.symm.trans hb)
   obtain ⟨t, i, l⟩ := a
   obtain ⟨t', i', l'⟩ := b
   simp only at ht hi hl
   subst ht hi hl
   rfl
 
-/-- **No completed pair straddles the base of a deferral.** Let `r₀`, a non-write, be the event
-chosen by `nextE` in `c₀`, `p₀` its source in `G_t`, `G_p = PrefixExtension(c₀.G, G_t, p₀)`, and
-`c` a configuration with `c₀.G ⊑ c.G` whose graph and `G_p` are prefixes of a graph `X`, with
-`p₀ ∉ c`. Then no completed pair of `c` has its read in `G_p` and its write outside `G_p`. If the
-read is in `c₀`, it is the last event of its thread there and the pair is prospective in `c₀`,
-so `nextE` chooses a write. Otherwise the read is causally before `p₀` in `G_t`; a causal path out
-of a read passes through the next event of its thread, which is the write of the pair; so the
-write is `p₀` or in `G_p`. -/
-theorem base_pair_excl {c₀ c : Config Q} {Gt X : Graph Q} {r₀ p₀ q m : Ev Q}
+/-- Two events of executions at the same place of a thread with the same trace below them are
+equal. -/
+theorem Ev.eq_of_exec {R : Program Q} {G G' : Graph Q} (hE : R.Exec G) (hE' : R.Exec G')
+    {a b : Ev Q} (ha : a ∈ G.events) (hb : b ∈ G'.events) (ht : a.tid = b.tid)
+    (hi : a.idx = b.idx)
+    (htr : G.traceBefore R.init a.tid a.idx = G'.traceBefore R.init b.tid b.idx) : a = b :=
+  Ev.eq_of_step (hE a ha) (hE' b hb) ht hi htr
+
+/-- An event whose label the program gives after the trace of its thread is the next event. -/
+theorem nextEv_of_step {R : Program Q} {G : Graph Q} {m : Ev Q} (hcnt : G.cnt m.tid = m.idx)
+    (h : R.step m.tid (G.traceBefore R.init m.tid m.idx) = some m.lab) :
+    R.nextEv G m.tid = some m := by
+  unfold Program.nextEv Graph.trace
+  rw [hcnt, h]
+  rcases m with ⟨t, i, l⟩
+  rfl
+
+/-- The core of the base exclusion: no exclusive read in `G_p` is followed in its thread by a
+write outside `G_p` that is not `p₀` (`m` is given by its label after the trace of its thread). -/
+theorem base_excl_core {c₀ c : Config Q} {Gt X : Graph Q} {r₀ p₀ q m : Ev Q}
     (hn₀ : M.nextE P c₀.G = some r₀) (hr₀ : ¬ r₀.IsWrite) (hc₀ : c₀.G.Wf)
     (hE₀ : P.Exec c₀.G) (hGt : Gt.Wf) (hEt : P.Exec Gt) (ht₀ : c₀.G.IsPrefixOf Gt)
-    (hc : c.G.Wf) (hE : P.Exec c.G) (hb : c₀.G.IsPrefixOf c.G) (hX : X.Wf)
+    (hc : c.G.Wf) (hb : c₀.G.IsPrefixOf c.G) (hX : X.Wf)
     (hpX : (prefixExt c₀.G Gt p₀).IsPrefixOf X) (hcX : c.G.IsPrefixOf X)
-    (hp₀ : p₀ ∉ c.G.events) (hq : q ∈ (prefixExt c₀.G Gt p₀).events)
-    (hm : m ∉ (prefixExt c₀.G Gt p₀).events) (hpair : P.RMW c.G q m) : False := by
-  obtain ⟨hqc, hmc, hmt, hmi, hRd, -, hXq, hXm⟩ := id hpair
+    (hq : q ∈ (prefixExt c₀.G Gt p₀).events) (hqc : q ∈ c.G.events) (hRd : q.IsRead)
+    (hXq : P.IsEx c.G q) (hmt : m.tid = q.tid) (hmi : m.idx = q.idx + 1) (hmW : m.IsWrite)
+    (hlab : P.step m.tid (c.G.traceBefore P.init m.tid m.idx) = some m.lab)
+    (hXm : P.ex m.tid (c.G.traceBefore P.init m.tid m.idx) = true)
+    (hmc : ∀ y ∈ c.G.events, y.tid = m.tid → y.idx = m.idx → y = m) (hmp : m ≠ p₀)
+    (hm : m ∉ (prefixExt c₀.G Gt p₀).events) : False := by
   have hsub := ht₀.events_subset
   rcases (mem_prefixExt hsub).mp hq with hq₀ | ⟨hqt, hqp⟩
   · -- the read is in `c₀`: the pair is prospective there
@@ -802,17 +814,20 @@ theorem base_pair_excl {c₀ c : Config Q} {Gt X : Graph Q} {r₀ p₀ q m : Ev 
       have h1 := hc₀.idx_lt_cnt hq₀
       by_contra hne
       obtain ⟨y, hy, hyt, hyi⟩ := (hc₀.exists_idx_iff q.tid (q.idx + 1)).mpr (by omega)
-      have := hc.idx_inj y (hb.events_subset hy) m hmc (hyt.trans hmt.symm) (by omega)
+      have := hmc y (hb.events_subset hy) (hyt.trans hmt.symm) (by omega)
       exact hm₀ (this ▸ hy)
     have htr : ∀ {i}, i ≤ q.idx + 1 →
         c₀.G.traceBefore P.init q.tid i = c.G.traceBefore P.init q.tid i := fun hi =>
       traceBefore_congr_thread fun y hyt hyi => hlow y hyt (by omega)
     have hnm : P.nextEv c₀.G m.tid = some m := by
-      refine nextEv_eq_of_exec hE hmc (by rw [hmt, hcnt, hmi]) ?_
-      rw [hmt, hmi]
-      exact htr le_rfl
+      have h1 : c₀.G.traceBefore P.init m.tid m.idx = c.G.traceBefore P.init m.tid m.idx := by
+        rw [hmt, hmi]
+        exact htr le_rfl
+      refine nextEv_of_step (by rw [hmt, hcnt, hmi]) ?_
+      rw [h1]
+      exact hlab
     have hmate : P.Mate c₀.G q m := by
-      refine ⟨hq₀, hRd, ?_, ?_, hmt ▸ hnm, hmi, hpair.2.2.2.2.2.1, ?_⟩
+      refine ⟨hq₀, hRd, ?_, ?_, hmt ▸ hnm, hmi, hmW, ?_⟩
       · unfold XProg.IsEx
         rw [htr (by omega)]
         exact hXq
@@ -870,12 +885,61 @@ theorem base_pair_excl {c₀ c : Config Q} {Gt X : Graph Q} {r₀ p₀ q m : Ev 
         · rw [hcX.mrf_eq hy, ← hpX.mrf_eq hyp, hpt.mrf_eq hyp]
         · rw [hcX.nd_eq hy, ← hpX.nd_eq hyp, hpt.nd_eq hyp]
     have hmm' : m = m' := by
-      refine Ev.eq_of_exec hE hEt hmc hm' (hmt.trans hm't.symm) (hmi.trans hm'i.symm) ?_
+      refine Ev.eq_of_step hlab (hEt m' hm') (hmt.trans hm't.symm) (hmi.trans hm'i.symm) ?_
       rw [hmt, hmi, hm't, hm'i]
       exact traceBefore_congr_thread hlow
     rcases hGt.porf_of_read hRd hm' hm't hm'i hqp with h | h
-    · exact hp₀ (h ▸ hmm' ▸ hmc)
+    · exact hmp (hmm'.trans h.symm)
     · exact hm (hmm' ▸ hinGp m' hm' h)
+
+/-- **No completed pair straddles the base of a deferral.** Let `r₀`, a non-write, be the event
+chosen by `nextE` in `c₀`, `p₀` its source in `G_t`, `G_p = PrefixExtension(c₀.G, G_t, p₀)`, and
+`c` a configuration with `c₀.G ⊑ c.G` whose graph and `G_p` are prefixes of a graph `X`, with
+`p₀ ∉ c`. Then no completed pair of `c` has its read in `G_p` and its write outside `G_p`. If the
+read is in `c₀`, it is the last event of its thread there and the pair is prospective in `c₀`,
+so `nextE` chooses a write. Otherwise the read is causally before `p₀` in `G_t`; a causal path out
+of a read passes through the next event of its thread, which is the write of the pair; so the
+write is `p₀` or in `G_p`. -/
+theorem base_pair_excl {c₀ c : Config Q} {Gt X : Graph Q} {r₀ p₀ q m : Ev Q}
+    (hn₀ : M.nextE P c₀.G = some r₀) (hr₀ : ¬ r₀.IsWrite) (hc₀ : c₀.G.Wf)
+    (hE₀ : P.Exec c₀.G) (hGt : Gt.Wf) (hEt : P.Exec Gt) (ht₀ : c₀.G.IsPrefixOf Gt)
+    (hc : c.G.Wf) (hE : P.Exec c.G) (hb : c₀.G.IsPrefixOf c.G) (hX : X.Wf)
+    (hpX : (prefixExt c₀.G Gt p₀).IsPrefixOf X) (hcX : c.G.IsPrefixOf X)
+    (hp₀ : p₀ ∉ c.G.events) (hq : q ∈ (prefixExt c₀.G Gt p₀).events)
+    (hm : m ∉ (prefixExt c₀.G Gt p₀).events) (hpair : P.RMW c.G q m) : False := by
+  obtain ⟨hqc, hmc, hmt, hmi, hRd, hmW, hXq, hXm⟩ := id hpair
+  exact base_excl_core hn₀ hr₀ hc₀ hE₀ hGt hEt ht₀ hc hb hX hpX hcX hq hqc hRd hXq hmt hmi hmW
+    (hE m hmc) hXm (fun y hy hyt hyi => hc.idx_inj y hy m hmc hyt hyi)
+    (fun h => hp₀ (h ▸ hmc)) hm
+
+/-- **No prospective pair straddles the base of a deferral**: the same for a prospective pair
+`(q, e)` of `c` whose write `e` is neither `p₀` nor in `G_p`. -/
+theorem base_mate_excl {c₀ c : Config Q} {Gt X : Graph Q} {r₀ p₀ q e : Ev Q}
+    (hn₀ : M.nextE P c₀.G = some r₀) (hr₀ : ¬ r₀.IsWrite) (hc₀ : c₀.G.Wf)
+    (hE₀ : P.Exec c₀.G) (hGt : Gt.Wf) (hEt : P.Exec Gt) (ht₀ : c₀.G.IsPrefixOf Gt)
+    (hc : c.G.Wf) (hb : c₀.G.IsPrefixOf c.G) (hX : X.Wf)
+    (hpX : (prefixExt c₀.G Gt p₀).IsPrefixOf X) (hcX : c.G.IsPrefixOf X)
+    (hq : q ∈ (prefixExt c₀.G Gt p₀).events) (hmate : P.Mate c.G q e) (hes : e ≠ p₀)
+    (he : e ∉ (prefixExt c₀.G Gt p₀).events) : False := by
+  obtain ⟨hqc, hRd, hXq, -, hn, hi, hW, hf⟩ := hmate
+  have ht : e.tid = q.tid := nextEv_tid hn
+  have hn' : P.nextEv c.G e.tid = some e := by rw [ht]; exact hn
+  have hcnt : c.G.cnt e.tid = e.idx := (P.idx_of_nextEv hn').symm
+  have hlab : P.step e.tid (c.G.traceBefore P.init e.tid e.idx) = some e.lab := by
+    have h := hn'
+    unfold Program.nextEv at h
+    obtain ⟨l, hl, hle⟩ := Option.map_eq_some_iff.mp h
+    have hel : e.lab = l := by rw [← hle]
+    rw [hel, ← hcnt]
+    exact hl
+  refine base_excl_core hn₀ hr₀ hc₀ hE₀ hGt hEt ht₀ hc hb hX hpX hcX hq hqc hRd hXq ht hi hW hlab
+    ?_ ?_ hes he
+  · rw [← hcnt]
+    exact hf
+  · intro y hy hyt hyi
+    have := hc.idx_lt_cnt hy
+    rw [hyt, hyi, hcnt] at this
+    exact absurd this (lt_irrefl _)
 
 end Steps
 

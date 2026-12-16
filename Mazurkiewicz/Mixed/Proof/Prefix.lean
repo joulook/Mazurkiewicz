@@ -3,7 +3,7 @@ import Mazurkiewicz.Trust.Complete
 import Mazurkiewicz.Trust.Explore
 
 /-!
-# Mixed M2: the prefix order with coherence, `PrefixExtension`, next prefixes
+# Mixed: the prefix order with coherence, `PrefixExtension`, next prefixes
 
 Mirrors `Must/Prefix.lean`, `Must/PrefixExt.lean` (A.13) and the first half of
 `Must/PrefixNext.lean` (A.14), with the memory components (`Pfx`, `Prot` and
@@ -35,7 +35,7 @@ namespace Mixed.Pf
 open Relation Graph
 
 variable {Q : Type} [DecidableEq Q] [Membership Val Q]
-variable {M : Model Q} {P : Program Q}
+variable {M : ModelX Q} {P : Program Q}
 
 namespace Graph
 
@@ -228,7 +228,7 @@ theorem Program.exec_of_isPrefixOf {G G' : Graph Q} (hE : P.Exec G') (hp : G.IsP
 
 /-- `G ⊑ G'`: `G`, `G'` are `M`-consistent executions of `P` and `G` is the restriction of `G'`
 to a `porf`-closed set (coherence restricted). -/
-structure Pfx (M : Model Q) (P : Program Q) (G G' : Graph Q) : Prop where
+structure Pfx (M : ModelX Q) (P : Program Q) (G G' : Graph Q) : Prop where
   /-- `G` is consistent -/
   cons : M.cons G
   /-- `G` is an execution of `P` -/
@@ -241,17 +241,17 @@ structure Pfx (M : Model Q) (P : Program Q) (G G' : Graph Q) : Prop where
   pre : G.IsPrefixOf G'
 
 /-- `G ⊏ G'`. -/
-def SPfx (M : Model Q) (P : Program Q) (G G' : Graph Q) : Prop := Pfx M P G G' ∧ G ≠ G'
+def SPfx (M : ModelX Q) (P : Program Q) (G G' : Graph Q) : Prop := Pfx M P G G' ∧ G ≠ G'
 
 variable {G G' G'' X Y : Graph Q}
 
-theorem Model.cons_of_isPrefixOf (hc : M.cons G') (hp : G.IsPrefixOf G') : M.cons G := by
+theorem ModelX.cons_of_isPrefixOf (hc : M.cons G') (hp : G.IsPrefixOf G') : M.cons G := by
   obtain ⟨E, hE, rfl⟩ := hp
   exact M.prefixClosed _ _ hc hE
 
 theorem Pfx.of_isPrefixOf (hc : M.cons G') (hE : P.Exec G') (hp : G.IsPrefixOf G') :
     Pfx M P G G' :=
-  ⟨Model.cons_of_isPrefixOf hc hp, Program.exec_of_isPrefixOf hE hp, hc, hE, hp⟩
+  ⟨ModelX.cons_of_isPrefixOf hc hp, Program.exec_of_isPrefixOf hE hp, hc, hE, hp⟩
 
 theorem Pfx.wf (h : Pfx M P G G') : G.Wf := M.wf _ h.cons
 theorem Pfx.wf' (h : Pfx M P G G') : G'.Wf := M.wf _ h.cons'
@@ -360,7 +360,7 @@ theorem nextEv_tid {G : Graph Q} {t : Tid} (h : P.nextEv G t = some e) : e.tid =
   obtain ⟨l, -, rfl⟩ := Option.map_eq_some_iff.mp h
   rfl
 
-theorem nextEv_of_nextP {G : Graph Q} (h : M.nextP P G = some e) : P.nextEv G e.tid = some e := by
+theorem nextEv_of_nextP {M : Model Q} {G : Graph Q} (h : M.nextP P G = some e) : P.nextEv G e.tid = some e := by
   obtain ⟨t, ht⟩ := Model.exists_nextEv_of_nextP h
   rwa [nextEv_tid ht]
 
@@ -526,29 +526,42 @@ theorem Pfx.pfx_insert (hX : Pfx M P X Gt) {x : Ev Q}
     Pfx M P (Gt.restrict (insert x X.events)) Gt :=
   Pfx.of_isPrefixOf hX.cons' hX.exec' ⟨_, closed_insert hX.wf' hX.closed hst, rfl⟩
 
-/-- A non-revisit step of the algorithm from `c` to `c'` (`StepX.nr`, `StepX.nrW`). -/
-def StepNR (M : Model Q) (P : Program Q) (c c' : Config Q) : Prop :=
-  (∃ e src msrc out, NrAdd M P c.G e src msrc out ∧ c' = c.add e src msrc out) ∨
-    ∃ e x wp, M.nextP P c.G = some e ∧ e.IsWriteOf x ∧ ValidPos c.G x wp ∧
+section Sched
+
+variable {next : Graph Q → Option (Ev Q)} {pend : Graph Q → Ev Q → Prop}
+
+/-- A non-revisit step of the search for the scheduler `next` from `c` to `c'` (`StepN.nr`,
+`StepN.nrW`). -/
+def StepNRN (M : ModelX Q) (next : Graph Q → Option (Ev Q)) (c c' : Config Q) : Prop :=
+  (∃ e src msrc out, NrAddN M next c.G e src msrc out ∧ c' = c.add e src msrc out) ∨
+    ∃ e x wp, next c.G = some e ∧ e.IsWriteOf x ∧ ValidPos c.G x wp ∧
       M.cons (c.G.addAt e wp) ∧ c' = c.addAt e wp
 
-theorem StepNR.stepX {tie : Tie Q} {c c' : Config Q} (h : StepNR M P c c') : StepX M tie P c c' := by
+/-- A non-revisit step of the algorithm from `c` to `c'` (`StepX.nr`, `StepX.nrW`). -/
+abbrev StepNR (M : Model Q) (P : Program Q) (c c' : Config Q) : Prop :=
+  StepNRN M.toModelX (M.nextP P) c c'
+
+theorem StepNRN.stepN {tie : Tie Q} {c c' : Config Q} (h : StepNRN M next c c') :
+    StepN M tie next c c' := by
   rcases h with ⟨e, src, msrc, out, h, rfl⟩ | ⟨e, x, wp, h1, h2, h3, h4, rfl⟩
   · exact .nr h
   · exact .nrW h1 h2 h3 h4
+
+theorem StepNR.stepX {M : Model Q} {tie : Tie Q} {c c' : Config Q} (h : StepNR M P c c') :
+    StepX M tie P c c' := StepNRN.stepN h
 
 /-- **The common step of A.14 with coherence.** For `X ⊑ Gt`, a configuration `c` with graph
 `X`, and `x = next(X)` an event of `Gt` all of whose causal steps in `Gt` come from `X`: there is a
 non-revisit step of the algorithm from `c` adding `x` (with its sources in `Gt`, a write at its
 `Gt` position among the writes of `X`) to the configuration whose graph is `Gt|(X.E ∪ {x})`. -/
-theorem Pfx.stepX_of_next {c : Config Q} (hX : Pfx M P c.G Gt) {x : Ev Q}
-    (hx : x ∈ Gt.events) (hn : M.nextP P c.G = some x)
+theorem Pfx.stepX_of_next (hS : SchedSel M P pend next) {c : Config Q} (hX : Pfx M P c.G Gt)
+    {x : Ev Q} (hx : x ∈ Gt.events) (hn : next c.G = some x)
     (hst : ∀ a, Gt.porfStep a x → a ∈ c.G.events) :
-    ∃ c', StepNR M P c c' ∧ c'.order = c.order ++ [x] ∧
+    ∃ c', StepNRN M next c c' ∧ c'.order = c.order ++ [x] ∧
       c'.G = Gt.restrict (insert x c.G.events) := by
   have hGt := hX.wf'
   have hpfx := hX.pfx_insert hst
-  have hidx := P.idx_of_nextEv (nextEv_of_nextP hn)
+  have hidx := (hS.nextEv_of_next hn).2
   have hxX : x ∉ c.G.events := hX.wf.not_mem_of_idx_eq_cnt hidx
   by_cases hW : x.IsWrite
   · obtain ⟨y, hxy⟩ := hW.exists_loc
@@ -596,19 +609,21 @@ theorem Pfx.stepX_of_next {c : Config Q} (hX : Pfx M P c.G Gt) {x : Ev Q}
 /-- Lemma A.14, Case 1, mixed: the next event `e` of `Gs ⊑ Gt` is in `Gt` and its message and
 memory sources in `Gt` (if they are events) are in `Gs`. Then a non-revisit step adds `e`, and
 the result is `Gt|(Gs.E ∪ {e}) ⊑ Gt`. -/
-theorem next_prefix_case1X {c : Config Q} (hp : Pfx M P c.G Gt)
-    (hn : M.nextP P c.G = some e) (he : e ∈ Gt.events)
+theorem next_prefix_case1X (hS : SchedSel M P pend next) {c : Config Q} (hp : Pfx M P c.G Gt)
+    (hn : next c.G = some e) (he : e ∈ Gt.events)
     (hsrc : ∀ s, Gt.rf e = some (.snd s) → s ∈ c.G.events)
     (hmsrc : ∀ w, Gt.mrf e = some (.w w) → w ∈ c.G.events) :
-    ∃ c', StepNR M P c c' ∧ c'.order = c.order ++ [e] ∧
+    ∃ c', StepNRN M next c c' ∧ c'.order = c.order ++ [e] ∧
       c'.G = Gt.restrict (insert e c.G.events) ∧ Pfx M P c'.G Gt := by
   have hst : ∀ a, Gt.porfStep a e → a ∈ c.G.events := fun a ha => by
-    rcases porfStep_next hp (P.idx_of_nextEv (nextEv_of_nextP hn)) ha with h | h | h
+    rcases porfStep_next hp ((hS.nextEv_of_next hn).2) ha with h | h | h
     · exact h
     · exact hsrc a h
     · exact hmsrc a h
-  obtain ⟨c', h1, h2, h3⟩ := hp.stepX_of_next he hn hst
+  obtain ⟨c', h1, h2, h3⟩ := hp.stepX_of_next hS he hn hst
   exact ⟨c', h1, h2, h3, h3 ▸ hp.pfx_insert hst⟩
+
+end Sched
 
 /-! ### Case 2: the producer of the next event is outside `Gs` -/
 

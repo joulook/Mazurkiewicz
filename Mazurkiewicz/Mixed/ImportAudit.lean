@@ -2,7 +2,7 @@ import Mazurkiewicz.Mixed.Oracle
 import Lean
 
 /-!
-# Mixed M0: import audit of the oracle (`ImportAudit`)
+# Mixed reference explorer: import audit of the oracle (`ImportAudit`)
 
 The build of this module fails unless
 the `Mazurkiewicz.*` modules in the environment of `Mixed.Oracle` are exactly `Mixed.Base` and

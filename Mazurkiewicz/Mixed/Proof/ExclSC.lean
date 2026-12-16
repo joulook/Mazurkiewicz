@@ -76,22 +76,6 @@ end ImmCo
 
 /-! ### Pairs under an addition and a restriction -/
 
-/-- A completed pair of an add-like successor whose write is old is one of `c`. -/
-theorem Config.AddLike.rmw_old (P : XProg Q) {c c' : Config Q} {e : Ev Q} (hA : AddLike c c' e)
-    (hw : c.G.Wf) {q m : Ev Q} (h : P.RMW c'.G q m) (hme : m ≠ e) : P.RMW c.G q m := by
-  obtain ⟨hq, hm, ht, hi, hR, hW, hXq, hXm⟩ := h
-  have hmc : m ∈ c.G.events := by
-    rw [hA.events, Finset.mem_insert] at hm; exact hm.resolve_left hme
-  have hqe : q ≠ e := by
-    intro hqe
-    rw [hqe] at ht hi
-    have h1 := hw.idx_lt_cnt hmc
-    rw [ht, ← hA.idx] at h1
-    omega
-  have hqc : q ∈ c.G.events := by
-    rw [hA.events, Finset.mem_insert] at hq; exact hq.resolve_left hqe
-  exact ⟨hqc, hmc, ht, hi, hR, hW, (hA.isEx_iff P hw hqc).mp hXq, (hA.isEx_iff P hw hmc).mp hXm⟩
-
 theorem addLike_graph_add {G : Graph Q} (hG : G.Wf) {e : Ev Q} (hidx : e.idx = G.cnt e.tid)
     (src : Option (Src Q)) (msrc : Option (MSrc Q)) (out : Option Val) :
     AddLike (⟨G, []⟩ : Config Q) ((⟨G, []⟩ : Config Q).add e src msrc out) e :=
@@ -116,7 +100,7 @@ theorem atomic_add_of_new {P : XProg Q} {G : Graph Q} (hG : G.Wf) (hat : P.Atomi
   by_cases hme : m = e
   · rw [hme] at hqm hy ⊢
     exact hnew q s y hqm hs hy
-  · have hold : P.RMW G q m := hA.rmw_old P hG hqm hme
+  · have hold : P.RMW G q m := hA.rmw_old hG hqm hme
     have hqe : q ≠ e := fun h => hA.nmem (h ▸ hold.1)
     have hs' : G.mrf q = some s := ((hA.src q hqe).2.1).symm.trans hs
     have hI := hat q m hold s hs' y hy
@@ -276,10 +260,14 @@ theorem Graph.Wf.addAt_of_add {G : Graph Q} (hG : G.Wf) {e : Ev Q} (he : e ∉ G
       | w p => exact (hG.co_nodup y).insertAfter (fun h' => he (hG.co_sub h'))
     · exact hG.co_nodup y
 
-/-- `scX` satisfies exclusive-write extensibility (`Condpor.SC.exclExtensible`): the write is
-placed directly after the source of its read. -/
-theorem scX_exclExtensible (P : XProg Q) : ExclExtensibleE P (scX P) := by
-  intro G r e x s hG hE hc hm hx hrs hfree
+/-- `scX` places the write of a prospective pair directly after the source `s` of its read, unless
+the write of a completed pair whose read reads `s` occupies the slot directly after `s` at the
+location of the write. -/
+theorem scX_place (P : XProg Q) {G : Graph Q} {r e : Ev Q} {x : Loc} {s : MSrc Q} (hG : G.Wf)
+    (hE : P.Exec G) (hc : (scX P).cons G) (hm : P.Mate G r e) (hx : e.IsWriteOf x)
+    (hrs : G.mrf r = some s)
+    (hfree : ¬ ∃ r' w', P.RMW G r' w' ∧ G.mrf r' = some s ∧ w'.IsWriteOf x ∧ G.ImmCo x s w') :
+    ∃ wp, ValidPos G x wp ∧ (scX P).cons (G.addAt e wp) := by
   have hn := hm.2.2.2.2.1
   have hidx := P.idx_of_nextEv hn
   have he : e ∉ G.events := hG.not_mem_of_idx_eq_cnt hidx
@@ -448,13 +436,21 @@ theorem scX_exclExtensible (P : XProg Q) : ExclExtensibleE P (scX P) := by
     rw [hqr, hmrf r hre, hrs] at hs'
     rw [← Option.some.inj hs', ← hx.loc_eq hy]
     exact Graph.ImmCo.placeAfter_self hpx hcox
-  · have hold : P.RMW G q m := hA.rmw_old P hG hqm hme
+  · have hold : P.RMW G q m := hA.rmw_old hG hqm hme
     have hqe : q ≠ e := fun h => he (h ▸ hold.1)
     have hs'G : G.mrf q = some s' := (hmrf q hqe).symm.trans hs'
-    have hne : s' ≠ s := fun h => hfree ⟨q, m, hold, h ▸ hs'G⟩
     have hI := hc.2 q m hold s' hs'G y hy
     by_cases hey : e.IsWriteOf y
-    · exact hI.of_co_placeAfter hne (by rw [hco', if_pos hey])
+    · have hyx : x = y := hx.loc_eq hey
+      subst hyx
+      have hne : s' ≠ s := fun h => hfree ⟨q, m, hold, h ▸ hs'G, hy, h ▸ hI⟩
+      exact hI.of_co_placeAfter hne (by rw [hco', if_pos hey])
     · exact hI.of_co_eq (by rw [hco', if_neg hey])
+
+/-- `scX` satisfies exclusive-write extensibility (`Condpor.SC.exclExtensible`): the write is
+placed directly after the source of its read. -/
+theorem scX_exclExtensible (P : XProg Q) : ExclExtensibleE P (scX P) := by
+  intro G r e x s hG hE hc hm hx hrs hfree
+  exact scX_place P hG hE hc hm hx hrs fun ⟨r', w', h1, h2, _, _⟩ => hfree ⟨r', w', h1, h2⟩
 
 end Mixed.Pf

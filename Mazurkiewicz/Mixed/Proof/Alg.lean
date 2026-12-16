@@ -1,7 +1,7 @@
 import Mazurkiewicz.Mixed.Proof.Model
 
 /-!
-# Mixed M1: the algorithm as a relation (Must's `Alg.lean` with memory)
+# Mixed: the algorithm as a relation (Must's `Alg.lean` with memory)
 
 Mirrors `Must/Alg.lean`, `Must/ExploreC.lean` (`prev`), `Must/AlgInv.lean`
 (positions, `del`), with Trust's write revisit [Trust/Alg.lean:140-145].
@@ -75,8 +75,8 @@ noncomputable def del (H : Config Q) (r e : Ev Q) : Finset (Ev Q) :=
 
 end Config
 
-/-- The configuration invariant (Must's `Config.Inv`). -/
-structure Config.Inv (M : Model Q) (P : Program Q) (c : Config Q) : Prop where
+/-- `Config.Inv` for `ModelX`. -/
+structure Config.InvE (M : ModelX Q) (P : Program Q) (c : Config Q) : Prop where
   /-- no event is inserted twice -/
   nodup : c.order.Nodup
   /-- the insertion order lists exactly the events -/
@@ -90,17 +90,37 @@ structure Config.Inv (M : Model Q) (P : Program Q) (c : Config Q) : Prop where
   /-- the graph is consistent -/
   cons : M.cons c.G
 
+/-- The structural part of `Config.Inv`/`Config.InvE`: every field except consistency. This is
+what the guard graph `c + e` of a revisit step satisfies without any consistency argument (under
+atomicity `c + w` with `w` placed `co`-last need not be consistent). -/
+structure Config.InvS (P : Program Q) (c : Config Q) : Prop where
+  /-- no event is inserted twice -/
+  nodup : c.order.Nodup
+  /-- the insertion order lists exactly the events -/
+  mem : ∀ e, e ∈ c.order ↔ e ∈ c.G.events
+  /-- the insertion order contains `po` -/
+  po : c.order.Pairwise (fun a b => ¬ c.G.po b a)
+  /-- the graph is well-formed -/
+  wf : c.G.Wf
+  /-- the graph is an execution of `P` -/
+  exec : P.Exec c.G
+
+/-- The configuration invariant (Must's `Config.Inv`): `Config.InvE` for the model. -/
+abbrev Config.Inv (M : Model Q) (P : Program Q) (c : Config Q) : Prop := c.InvE M.toModelX P
+
 /-! ### Tie-breaks and the revisit condition -/
 
 /-- A tie-break (Must's `Tie`, Q9). -/
 abbrev Tie (Q : Type) := Graph Q → Ev Q → Option (Tid × ℕ)
 
-/-- Q9 for a model (Must's `TieQ9`), with full mixed consistency : stated for
-raw contexts with `Supp`, not only for consistent ones. -/
-def TieQ9 (M : Model Q) (tie : Tie Q) : Prop :=
+/-- `TieQ9` for `ModelX`. -/
+def TieQ9E (M : ModelX Q) (tie : Tie Q) : Prop :=
   (∀ X e id, X.Supp → tie X e = some id →
     ∃ s ∈ X.S, M.cons (X.add e (some (.snd s)) none none) ∧ (s.tid, s.idx) = id) ∧
   (∀ X e, X.Supp → (∃ s ∈ X.S, M.cons (X.add e (some (.snd s)) none none)) → (tie X e).isSome)
+
+/-- Q9 for a model (Must's `TieQ9`): `TieQ9E` for the model. -/
+abbrev TieQ9 (M : Model Q) (tie : Tie Q) : Prop := TieQ9E M.toModelX tie
 
 /-- `RevCondX H d e`: the revisit condition of a deleted or revisited event `d`. -/
 def RevCond (tie : Tie Q) (H : Config Q) (d e : Ev Q) : Prop :=
@@ -147,12 +167,19 @@ def ValidPos (G : Graph Q) (x : Loc) : MSrc Q → Prop
   | .init => True
   | .w p => p ∈ G.co x
 
-/-- A non-revisit step adding a non-write `e = next(G)` (Must's `NrAdd` with reads): ND with any
-outcome; a receive with a send or `⊥`; a read with `init` or any write of its location; a send,
-block, error as they are; all but block, error and ND checked for consistency. -/
-def NrAdd (M : Model Q) (P : Program Q) (G : Graph Q) (e : Ev Q) (src : Option (Src Q))
-    (msrc : Option (MSrc Q)) (out : Option Val) : Prop :=
-  M.nextP P G = some e ∧
+/-! ### The search for a scheduler given as a parameter
+
+`NrAddN`, `StepN`, `ReachN` are `NrAddE`, `StepE`, `ReachE` with the scheduler `next` as a
+parameter: `StepE` is `StepN` for `nextE`, and `StepX M` is `StepN` for `M.toX` and `M.nextP`.
+`SchedSel` is the selection part of a scheduler contract: `next` picks a usable event, has none
+iff the graph is full, and picks a write satisfying `pend` (the writes that must go first) when
+there is one and otherwise the first usable event. It assumes no reachability, completeness or
+uniqueness. -/
+
+/-- `NrAdd` for the scheduler `next`. -/
+def NrAddN (M : ModelX Q) (next : Graph Q → Option (Ev Q)) (G : Graph Q) (e : Ev Q)
+    (src : Option (Src Q)) (msrc : Option (MSrc Q)) (out : Option Val) : Prop :=
+  next G = some e ∧
     ((∃ v, e.IsND ∧ v ∈ e.ndSet ∧ src = none ∧ msrc = none ∧ out = some v) ∨
      (e.IsRecv ∧ msrc = none ∧ out = none ∧ (src = some .bot ∨ ∃ s ∈ G.S, src = some (.snd s)) ∧
         M.cons (G.add e src msrc out)) ∨
@@ -161,28 +188,42 @@ def NrAdd (M : Model Q) (P : Program Q) (G : Graph Q) (e : Ev Q) (src : Option (
      (e.IsSend ∧ src = none ∧ msrc = none ∧ out = none ∧ M.cons (G.add e src msrc out)) ∨
      (e.IsLoc ∧ src = none ∧ msrc = none ∧ out = none))
 
-/-- The algorithmic step of the mixed search. -/
-inductive StepX (M : Model Q) (tie : Tie Q) (P : Program Q) : Config Q → Config Q → Prop
+/-- The step of the search for the scheduler `next`. -/
+inductive StepN (M : ModelX Q) (tie : Tie Q) (next : Graph Q → Option (Ev Q)) :
+    Config Q → Config Q → Prop
   /-- a non-revisit step of a non-write -/
   | nr {c : Config Q} {e : Ev Q} {src msrc out} :
-      NrAdd M P c.G e src msrc out → StepX M tie P c (c.add e src msrc out)
+      NrAddN M next c.G e src msrc out → StepN M tie next c (c.add e src msrc out)
   /-- a non-revisit step of a write, at a valid `co` position -/
   | nrW {c : Config Q} {e : Ev Q} {x : Loc} {wp : MSrc Q} :
-      M.nextP P c.G = some e → e.IsWriteOf x → ValidPos c.G x wp → M.cons (c.G.addAt e wp) →
-      StepX M tie P c (c.addAt e wp)
+      next c.G = some e → e.IsWriteOf x → ValidPos c.G x wp → M.cons (c.G.addAt e wp) →
+      StepN M tie next c (c.addAt e wp)
   /-- a revisit by a send -/
   | revS {c : Config Q} {e r : Ev Q} :
-      M.nextP P c.G = some e → e.IsSend → RevGuard tie (c.add e none none none) r e →
+      next c.G = some e → e.IsSend → RevGuard tie (c.add e none none none) r e →
       M.cons ((c.add e none none none).revisitCfgS r e).G →
-      StepX M tie P c ((c.add e none none none).revisitCfgS r e)
-  /-- a revisit by a write (placed `co`-last in the guard graph, then at `wp` of the kept
-  graph) -/
+      StepN M tie next c ((c.add e none none none).revisitCfgS r e)
+  /-- a revisit by a write -/
   | revW {c : Config Q} {e r : Ev Q} {x : Loc} {wp : MSrc Q} :
-      M.nextP P c.G = some e → e.IsWriteOf x → RevGuard tie (c.add e none none none) r e →
+      next c.G = some e → e.IsWriteOf x → RevGuard tie (c.add e none none none) r e →
       ValidPos ((c.add e none none none).G.remove
         (insert e ((c.add e none none none).del r e))) x wp →
       M.cons ((c.add e none none none).revisitCfgW r e wp).G →
-      StepX M tie P c ((c.add e none none none).revisitCfgW r e wp)
+      StepN M tie next c ((c.add e none none none).revisitCfgW r e wp)
+
+/-- Reachability for the scheduler `next`. -/
+def ReachN (M : ModelX Q) (tie : Tie Q) (next : Graph Q → Option (Ev Q)) (c : Config Q) : Prop :=
+  ReflTransGen (StepN M tie next) Config.init c
+
+/-- A non-revisit step adding a non-write `e = next(G)` (Must's `NrAdd` with reads): `NrAddN`
+for the model and the scheduler `nextP`. -/
+abbrev NrAdd (M : Model Q) (P : Program Q) (G : Graph Q) (e : Ev Q) (src : Option (Src Q))
+    (msrc : Option (MSrc Q)) (out : Option Val) : Prop :=
+  NrAddN M.toModelX (M.nextP P) G e src msrc out
+
+/-- The algorithmic step of the mixed search: `StepN` for the model and the scheduler `nextP`. -/
+abbrev StepX (M : Model Q) (tie : Tie Q) (P : Program Q) : Config Q → Config Q → Prop :=
+  StepN M.toModelX tie (M.nextP P)
 
 /-- Reachability from the empty configuration. -/
 def ReachX (M : Model Q) (tie : Tie Q) (P : Program Q) (c : Config Q) : Prop :=
@@ -192,12 +233,12 @@ def ReachX (M : Model Q) (tie : Tie Q) (P : Program Q) (c : Config Q) : Prop :=
 
 namespace Config
 
-variable {M : Model Q} {P : Program Q} {tie : Tie Q} {c H : Config Q} {r e : Ev Q}
+variable {M : ModelX Q} {P : Program Q} {tie : Tie Q} {c H : Config Q} {r e : Ev Q}
 
 theorem pos_inj {a b : Ev Q} (ha : a ∈ c.order) : c.pos a = c.pos b ↔ a = b :=
   List.idxOf_inj ha
 
-theorem Inv.pos_lt (hc : c.Inv M P) {a b : Ev Q} (h : c.G.po a b) : c.pos a < c.pos b := by
+theorem InvE.pos_lt (hc : c.InvE M P) {a b : Ev Q} (h : c.G.po a b) : c.pos a < c.pos b := by
   have ha : a ∈ c.order := (hc.mem a).mpr h.1
   have hb : b ∈ c.order := (hc.mem b).mpr h.2.1
   have hab : a ≠ b := by
@@ -232,7 +273,7 @@ theorem mem_ctx {d x : Ev Q} : x ∈ (H.ctx d e).events ↔ x ∈ H.prev d e ∧
   tauto
 
 /-- The kept set is closed under `po`-predecessors (Must's `del_po`). -/
-theorem del_po (hH : H.Inv M P) {a b : Ev Q} (hab : H.G.po a b) (hb : b ∉ H.del r e) :
+theorem del_po (hH : H.InvE M P) {a b : Ev Q} (hab : H.G.po a b) (hb : b ∉ H.del r e) :
     a ∉ H.del r e := by
   intro ha
   obtain ⟨-, has, hra, hna⟩ := mem_del.mp ha
@@ -245,7 +286,7 @@ theorem del_po (hH : H.Inv M P) {a b : Ev Q} (hab : H.G.po a b) (hb : b ∉ H.de
   omega
 
 /-- Every `po`-successor of `r` other than `e` is deleted (Must's `po_del`). -/
-theorem po_del (hH : H.Inv M P) (hnp : ¬ H.G.porf r e) {b : Ev Q} (hrb : H.G.po r b) :
+theorem po_del (hH : H.InvE M P) (hnp : ¬ H.G.porf r e) {b : Ev Q} (hrb : H.G.po r b) :
     b ∈ H.del r e := by
   refine mem_del.mpr ⟨hrb.2.1, ?_, hH.pos_lt hrb, fun h => hnp (TransGen.head (Or.inl hrb) h)⟩
   rintro rfl

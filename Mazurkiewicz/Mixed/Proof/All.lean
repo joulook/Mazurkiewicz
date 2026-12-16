@@ -13,8 +13,9 @@ import Mazurkiewicz.Mixed.Proof.Ties
 import Mazurkiewicz.Mixed.Proof.ExploreX
 import Mazurkiewicz.Mixed.Proof.M0Prog
 import Mazurkiewicz.Mixed.Proof.CrossX
+import Mazurkiewicz.Mixed.Proof.ExclUnique
 
-/-! # Mixed M1 and M2: all proof modules, and the axioms of the main lemmas -/
+/-! # Mixed: all proof modules, and the axioms of the main lemmas -/
 
 open Mixed.Pf
 
@@ -41,7 +42,7 @@ open Mixed.Pf
 #print axioms Mixed.Corr.consPfB_iff
 #print axioms filter_insert_eq_iff
 
-/-! ### M2 -/
+/-! ### The search -/
 
 #print axioms StepX.inv
 #print axioms ReachX.sound
@@ -54,28 +55,28 @@ open Mixed.Pf
 #print axioms case2_nextEv_p₀
 #print axioms case2_unreadX
 #print axioms case2_readers_outX
-#print axioms GetNext.det
-#print axioms ProdSeq.det
+#print axioms GetNextN.det
+#print axioms ProdSeqN.det
 #print axioms producers_lt
 #print axioms card_le_of_bounded
 #print axioms exists_avail_of_sPfx
 #print axioms availM_stable
 #print axioms exists_src_iff
 #print axioms case1_existsX
-#print axioms LoopInv.delHyp
-#print axioms LoopInv.mem_base_eq
-#print axioms LoopInv.delList_eq
-#print axioms LoopInv.reader_mem_A
-#print axioms LoopInv.reader_mem_del
-#print axioms loop_exists
+#print axioms LoopInvN.delHyp
+#print axioms LoopInvN.mem_base_eq
+#print axioms LoopInvN.delList_eq
+#print axioms LoopInvN.reader_mem_A
+#print axioms LoopInvN.reader_mem_del
+#print axioms loop_existsN
 #print axioms LoopInv.eq_of_brk
-#print axioms LoopInv.brk_porf
-#print axioms LoopInv.brk_porf'
-#print axioms LoopInv.revGuard
-#print axioms LoopInv.revisit_graphS
-#print axioms LoopInv.revisit_graphW
-#print axioms LoopInv.exists_posAgree
-#print axioms case2_existsX
+#print axioms LoopInvN.brk_porf
+#print axioms LoopInvN.brk_porf'
+#print axioms LoopInvN.revGuard
+#print axioms LoopInvN.revisit_graphS
+#print axioms LoopInvN.revisit_graphW
+#print axioms LoopInvN.exists_posAgree
+#print axioms case2_existsN
 #print axioms getNext_existsX
 #print axioms prodSeq_existsX
 #print axioms completeX
@@ -143,3 +144,18 @@ open Mixed.Pf
 #print axioms exploreXC_spec_of_not_exhausted
 #print axioms Mixed.Corr.exploreXC_spec_m0
 #print axioms Mixed.Corr.exploreXC_m0_of_not_exhausted
+#print axioms reachN_finite
+#print axioms stepN_wf
+#print axioms optimalityN
+#print axioms completeE
+#print axioms stepE_wf
+#print axioms ReachE.exists_stepE
+#print axioms reaches_fullE
+#print axioms blocked_of_fruitlessE
+#print axioms collision_of_blockedE
+#print axioms collision_of_blocked_scX
+#print axioms optimalityE_ext
+#print axioms ReachE.eq_of_abs_eq_ext
+#print axioms lockSysX_complete
+#print axioms lockSysX_eq_of_abs_eq
+#print axioms lockSysX_blocked_of_fruitless

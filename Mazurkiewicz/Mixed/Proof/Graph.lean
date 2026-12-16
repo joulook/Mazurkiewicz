@@ -4,14 +4,15 @@ import Mazurkiewicz.Lib.Finset
 import Mazurkiewicz.Lib.ListOrder
 
 /-!
-# Mixed M1: execution graphs with messages and memory
+# Mixed: execution graphs with messages and memory
 
 Representation (mirrors `Must.Graph` [Must/Graph.lean] and `Trust.Graph` [Trust/Graph.lean]):
 * `events`, `rf`, `nd` as Must's; `mrf r = some .init | some (.w w)` is Trust's `rf` (memory
   source, `MSrc` mirrors `Trust.Ev`: `init` or a thread write); `co x` is Trust's coherence list
   of the writes to `x` (`init` implicitly first), ordered by `List.Before` of `Lib/ListOrder`.
 * The initial memory is a field of the program (`Program.init`), not of the graph (Trust has
-  `Graph.mem`): M0 has one location with initial value 0 and the graph never changes it.
+  `Graph.mem`): the reference explorer has one location with initial value 0 and the graph never
+  changes it.
 * Relations: `po`, `rfRel` (Must), `mrfRel`, `coRel`, `frRel` (Trust's, per location);
   `porfStep` = po ∪ rf ∪ mrf, `porf` = its `TransGen`; `hbStep` = porfStep ∪ co ∪ fr, `hb` its
   `TransGen`.

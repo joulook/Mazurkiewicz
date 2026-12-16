@@ -2,7 +2,7 @@ import Mazurkiewicz.Mixed.Proof.GetNext
 import Mazurkiewicz.Mixed.Proof.Prot
 
 /-!
-# Mixed M2: protection under steps (Lemma A.17) and frozen prefixes (Lemma A.18)
+# Mixed: protection under steps (Lemma A.17) and frozen prefixes (Lemma A.18)
 
 Mirrors `Must/Optimal.lean` (from `Prot.add` on) and `Must/OptimalPersist.lean`, for the four
 mixed steps. The two non-revisit steps (`nr`, `nrW`) are handled as one shape (`AddLike`), the
@@ -25,7 +25,8 @@ namespace Mixed.Pf
 open Relation Graph
 
 variable {Q : Type} [DecidableEq Q] [Membership Val Q]
-variable {M : Model Q} {P : Program Q} {tie : Tie Q}
+variable {M M' : ModelX Q} {P : Program Q} {tie : Tie Q} {next : Graph Q → Option (Ev Q)}
+  {pend : Graph Q → Ev Q → Prop}
 
 namespace Config
 
@@ -41,12 +42,12 @@ theorem _root_.Mixed.Pf.RevGuard.kinds (hg : RevGuard tie H r e) :
 
 variable {c c' H : Config Q} {r e : Ev Q}
 
-theorem BwRead.mem (hc : c.Inv M P) {y x : Ev Q} (h : c.BwRead y x) : x ∈ c.G.events := by
+theorem BwRead.mem (hc : c.InvE M P) {y x : Ev Q} (h : c.BwRead y x) : x ∈ c.G.events := by
   rcases h.1 with ⟨-, h⟩ | ⟨-, h⟩
   · exact hc.wf.rf_mem _ _ h
   · exact (hc.wf.mrf_mem _ _ h).1
 
-theorem Prot.mem (hc : c.Inv M P) {x : Ev Q} (h : c.Prot x) : x ∈ c.G.events := by
+theorem Prot.mem (hc : c.InvE M P) {x : Ev Q} (h : c.Prot x) : x ∈ c.G.events := by
   obtain ⟨x', y, hxx', hy⟩ := h
   rcases hxx'.cases_head with rfl | ⟨w, hxw, -⟩
   · exact hy.mem hc
@@ -63,17 +64,16 @@ structure AddLike (c c' : Config Q) (e : Ev Q) : Prop where
   order : c'.order = c.order ++ [e]
   src : ∀ y, y ≠ e → c'.G.rf y = c.G.rf y ∧ c'.G.mrf y = c.G.mrf y ∧ c'.G.nd y = c.G.nd y
 
-theorem addLike_add (hc : c.Inv M P) (hn : M.nextP P c.G = some e) (src : Option (Src Q))
-    (msrc : Option (MSrc Q)) (out : Option Val) : AddLike c (c.add e src msrc out) e := by
-  obtain ⟨t, ht⟩ := Model.exists_nextEv_of_nextP hn
-  have hidx := P.idx_of_nextEv ht
+theorem addLike_addN (hS : SchedSel M P pend next) (hc : c.InvE M P) (hn : next c.G = some e)
+    (src : Option (Src Q)) (msrc : Option (MSrc Q)) (out : Option Val) :
+    AddLike c (c.add e src msrc out) e := by
+  have hidx := (hS.nextEv_of_next hn).2
   refine ⟨hc.wf.not_mem_of_idx_eq_cnt hidx, hidx, rfl, rfl, fun y hy => ?_⟩
   · simp only [Config.add, add_rf, add_mrf, add_nd, Function.update_of_ne hy, and_self]
 
-theorem addLike_addAt (hc : c.Inv M P) (hn : M.nextP P c.G = some e) (wp : MSrc Q) :
-    AddLike c (c.addAt e wp) e := by
-  obtain ⟨t, ht⟩ := Model.exists_nextEv_of_nextP hn
-  have hidx := P.idx_of_nextEv ht
+theorem addLike_addAtN (hS : SchedSel M P pend next) (hc : c.InvE M P) (hn : next c.G = some e)
+    (wp : MSrc Q) : AddLike c (c.addAt e wp) e := by
+  have hidx := (hS.nextEv_of_next hn).2
   refine ⟨hc.wf.not_mem_of_idx_eq_cnt hidx, hidx, rfl, rfl, fun y hy => ?_⟩
   · simp only [Config.addAt, Graph.addAt, Function.update_of_ne hy, and_self]
 
@@ -82,10 +82,10 @@ namespace AddLike
 variable (hA : AddLike c c' e)
 include hA
 
-theorem pos_old (hc : c.Inv M P) {x : Ev Q} (hx : x ∈ c.G.events) : c'.pos x = c.pos x := by
+theorem pos_old (hc : c.InvE M P) {x : Ev Q} (hx : x ∈ c.G.events) : c'.pos x = c.pos x := by
   simp only [pos, hA.order, List.idxOf_append_of_mem ((hc.mem x).mpr hx)]
 
-theorem porfStep (hc : c.Inv M P) {a b : Ev Q} (h : c.G.porfStep a b) : c'.G.porfStep a b := by
+theorem porfStep (hc : c.InvE M P) {a b : Ev Q} (h : c.G.porfStep a b) : c'.G.porfStep a b := by
   have hsub : ∀ {x}, x ∈ c.G.events → x ∈ c'.G.events := fun hx => by
     rw [hA.events]; exact Finset.mem_insert_of_mem hx
   rcases h with h | ⟨hb, hrf⟩ | ⟨hb, hm⟩
@@ -95,13 +95,13 @@ theorem porfStep (hc : c.Inv M P) {a b : Ev Q} (h : c.G.porfStep a b) : c'.G.por
   · have hbe : b ≠ e := fun h' => hA.nmem (h' ▸ hb)
     exact Or.inr (Or.inr ⟨hsub hb, (hA.src b hbe).2.1.trans hm⟩)
 
-theorem porf (hc : c.Inv M P) {a b : Ev Q} (h : c.G.porf a b) : c'.G.porf a b := by
+theorem porf (hc : c.InvE M P) {a b : Ev Q} (h : c.G.porf a b) : c'.G.porf a b := by
   induction h with
   | single h => exact .single (hA.porfStep hc h)
   | tail _ h ih => exact .tail ih (hA.porfStep hc h)
 
 /-- A step of causality into an old event comes from an old event and is one of `c`. -/
-theorem porfStep_rev (hc : c.Inv M P) {u v : Ev Q} (h : c'.G.porfStep u v)
+theorem porfStep_rev (hc : c.InvE M P) {u v : Ev Q} (h : c'.G.porfStep u v)
     (hv : v ∈ c.G.events) : c.G.porfStep u v := by
   have hve : v ≠ e := fun h' => hA.nmem (h' ▸ hv)
   rcases h with hpo | ⟨-, hrf⟩ | ⟨-, hm⟩
@@ -117,7 +117,7 @@ theorem porfStep_rev (hc : c.Inv M P) {u v : Ev Q} (h : c'.G.porfStep u v)
   · exact Or.inr (Or.inl ⟨hv, (hA.src v hve).1.symm.trans hrf⟩)
   · exact Or.inr (Or.inr ⟨hv, (hA.src v hve).2.1.symm.trans hm⟩)
 
-theorem prot (hc : c.Inv M P) {x : Ev Q} (h : c.Prot x) : c'.Prot x := by
+theorem prot (hc : c.InvE M P) {x : Ev Q} (h : c.Prot x) : c'.Prot x := by
   obtain ⟨x', y, hxx', ⟨hrd, hlt⟩⟩ := h
   have hy : y ∈ c.G.events := by rcases hrd with ⟨hy, -⟩ | ⟨hy, -⟩ <;> exact hy
   have hye : y ≠ e := fun h' => hA.nmem (h' ▸ hy)
@@ -146,7 +146,7 @@ structure RevShape (H : Config Q) (r e : Ev Q) (c' : Config Q) : Prop where
 
 theorem r_not_del : r ∉ H.del r e := fun h => lt_irrefl _ (mem_del.mp h).2.2.1
 
-theorem revShapeS (hH : H.Inv M P) (hg : RevGuard tie H r e) (hS : e.IsSend) :
+theorem revShapeS (hH : H.InvE M P) (hg : RevGuard tie H r e) (hS : e.IsSend) :
     RevShape H r e (H.revisitCfgS r e) := by
   have hrR : r.IsRecv := by
     rcases hg.target with ⟨h, -⟩ | ⟨x, -, hw⟩
@@ -169,7 +169,7 @@ theorem revShapeS (hH : H.Inv M P) (hg : RevGuard tie H r e) (hS : e.IsSend) :
       rw [hH.wf.mrf_none (Or.inr fun h' => h'.not_isRecv hrR)] at h
       cases h
 
-theorem revShapeW (hH : H.Inv M P) (hg : RevGuard tie H r e) {x : Loc} (hW : e.IsWriteOf x)
+theorem revShapeW (hH : H.InvE M P) (hg : RevGuard tie H r e) {x : Loc} (hW : e.IsWriteOf x)
     (he : e ∈ H.G.events) (wp : MSrc Q) : RevShape H r e (H.revisitCfgW r e wp) := by
   have hrRd : r.IsRead := by
     rcases hg.target with ⟨-, hm⟩ | ⟨y, h, -⟩
@@ -214,7 +214,7 @@ namespace RevShape
 variable (hR : RevShape H r e c')
 include hR
 
-theorem pos_lt_iff (hH : H.Inv M P) {a b : Ev Q} (ha : a ∈ H.G.events)
+theorem pos_lt_iff (hH : H.InvE M P) {a b : Ev Q} (ha : a ∈ H.G.events)
     (hb : b ∈ H.G.events) (had : a ∉ H.del r e) (hbd : b ∉ H.del r e) (hae : a ≠ e)
     (hbe : b ≠ e) : c'.pos a < c'.pos b ↔ H.pos a < H.pos b := by
   have hord := hR.order
@@ -232,7 +232,7 @@ theorem pos_lt_iff (hH : H.Inv M P) {a b : Ev Q} (ha : a ∈ H.G.events)
     have := h.filter f
     simpa [hf, had, hae, hbd, hbe] using this
 
-theorem pos_lt_e (hH : H.Inv M P) {a : Ev Q} (ha : a ∈ H.G.events) (had : a ∉ H.del r e)
+theorem pos_lt_e (hH : H.InvE M P) {a : Ev Q} (ha : a ∈ H.G.events) (had : a ∉ H.del r e)
     (hae : a ≠ e) : c'.pos a < c'.pos e := by
   have hord := hR.order
   set f := fun d => decide (d ∉ H.del r e ∧ d ≠ e) with hf
@@ -243,7 +243,7 @@ theorem pos_lt_e (hH : H.Inv M P) {a : Ev Q} (ha : a ∈ H.G.events) (had : a �
     List.idxOf_cons_self, add_zero]
   exact List.idxOf_lt_length_of_mem haf
 
-theorem bwRead (hH : H.Inv M P) (hg : RevGuard tie H r e) : c'.BwRead r e :=
+theorem bwRead (hH : H.InvE M P) (hg : RevGuard tie H r e) : c'.BwRead r e :=
   ⟨hR.rd, hR.pos_lt_e hH hg.mem r_not_del hg.kinds.2.2⟩
 
 theorem porfStep {a b : Ev Q} (h : H.G.porfStep a b) (ha : a ∈ H.G.events)
@@ -268,7 +268,7 @@ end RevShape
 
 /-- Line 22 with Q9, and the clause of a read: the source of a deleted or revisited reader `y`
 is in `Previous(y)` (Must's `RevCond.src_mem_prev`). -/
-theorem RevCond.src_mem_prev (hT : TieQ9 M tie) (hH : H.Inv M P) {y x' : Ev Q}
+theorem RevCond.src_mem_prev (hT : TieQ9E M' tie) (hH : H.InvE M P) {y x' : Ev Q}
     (h : RevCond tie H y e) (hrf : H.G.rf y = some (.snd x') ∨ H.G.mrf y = some (.w x')) :
     x' ∈ H.prev y e := by
   have hS : (H.ctx y e).Supp := by
@@ -301,7 +301,7 @@ theorem RevCond.src_mem_prev (hT : TieQ9 M tie) (hH : H.Inv M P) {y x' : Ev Q}
     exact (mem_ctx.mp (hS.2 x x' hmem)).1
 
 /-- Protection survives a guarded revisit (Must's `Prot.revisit`, both kinds). -/
-theorem Prot.revisit (hT : TieQ9 M tie) (hH : H.Inv M P) (hg : RevGuard tie H r e)
+theorem Prot.revisit (hT : TieQ9E M' tie) (hH : H.InvE M P) (hg : RevGuard tie H r e)
     (hR : RevShape H r e c') (he : e ∈ H.G.events)
     (hread : ∀ r', H.G.rf r' ≠ some (.snd e) ∧ H.G.mrf r' ≠ some (.w e)) {x : Ev Q}
     (hx : H.Prot x) : x ∈ c'.G.events ∧ c'.Prot x := by
@@ -356,7 +356,7 @@ theorem Prot.revisit (hT : TieQ9 M tie) (hH : H.Inv M P) (hg : RevGuard tie H r 
     · exact (hR.pos_lt_iff hH hyE hx'E hyd (hkeep x' hprotx').2.1 hye hx'e).mpr hlt
 
 /-- A `porf` path into the revisiting event survives the revisit. -/
-theorem porf_revisit_to_e (hH : H.Inv M P) (hg : RevGuard tie H r e) (hR : RevShape H r e c')
+theorem porf_revisit_to_e (hH : H.InvE M P) (hg : RevGuard tie H r e) (hR : RevShape H r e c')
     (he : e ∈ H.G.events) {a : Ev Q} (hae : H.G.porf a e) : c'.G.porf a e := by
   have hQ : ∀ z, ReflTransGen H.G.porfStep z e → z ∈ H.G.events ∧ z ∉ H.del r e ∧ z ≠ r :=
     fun z hz => by
@@ -372,7 +372,7 @@ theorem porf_revisit_to_e (hH : H.Inv M P) (hg : RevGuard tie H r e) (hR : RevSh
     fun u v huv hu hv => hR.porfStep huv hu.1 hv.1 hu.2.1 hv.2.1 hv.2.2
 
 /-- `porf` paths into a protected event survive a guarded revisit. -/
-theorem porf_revisit_of_prot (hH : H.Inv M P) (hg : RevGuard tie H r e)
+theorem porf_revisit_of_prot (hH : H.InvE M P) (hg : RevGuard tie H r e)
     (hR : RevShape H r e c')
     (hread : ∀ r', H.G.rf r' ≠ some (.snd e) ∧ H.G.mrf r' ≠ some (.w e)) {a b : Ev Q}
     (hb : H.Prot b) (hab : H.G.porf a b) : c'.G.porf a b := by
@@ -395,9 +395,10 @@ open Config
 
 /-- Every algorithmic step is add-like, or a guarded revisit of the shape `RevShape` from
 `H = c + e` (Must's case split of `StepM`). -/
-theorem StepX.shape {c c' : Config Q} (h : StepX M tie P c c') (hc : c.Inv M P) :
-    ∃ e, M.nextP P c.G = some e ∧ (AddLike c c' e ∨
-      ∃ r, AddLike c (c.add e none none none) e ∧ (c.add e none none none).Inv M P ∧
+theorem StepN.shape (hS : SchedSel M P pend next) {c c' : Config Q} (h : StepN M tie next c c')
+    (hc : c.InvE M P) :
+    ∃ e, next c.G = some e ∧ (AddLike c c' e ∨
+      ∃ r, AddLike c (c.add e none none none) e ∧ (c.add e none none none).Inv Model.wfM P ∧
         RevGuard tie (c.add e none none none) r e ∧ RevShape (c.add e none none none) r e c' ∧
         e ∈ (c.add e none none none).G.events ∧
         (∀ r', (c.add e none none none).G.rf r' ≠ some (.snd e) ∧
@@ -405,57 +406,57 @@ theorem StepX.shape {c c' : Config Q} (h : StepX M tie P c c') (hc : c.Inv M P) 
         (∀ x ∈ (c.add e none none none).G.events, x ≠ e →
           (c.add e none none none).pos x < (c.add e none none none).pos e)) := by
   cases h with
-  | @nr e src msrc out h => exact ⟨e, h.1, Or.inl (addLike_add hc h.1 src msrc out)⟩
-  | @nrW e x wp hn hx _ _ => exact ⟨e, hn, Or.inl (addLike_addAt hc hn wp)⟩
-  | @revS e r hn hS hg hcons =>
-    obtain ⟨t, ht⟩ := Model.exists_nextEv_of_nextP hn
-    have hH := hc.add ht (M.ext_send _ _ hc.cons (P.idx_of_nextEv ht) hS)
+  | @nr e src msrc out h => exact ⟨e, h.1, Or.inl (addLike_addN hS hc h.1 src msrc out)⟩
+  | @nrW e x wp hn hx _ _ => exact ⟨e, hn, Or.inl (addLike_addAtN hS hc hn wp)⟩
+  | @revS e r hn hS' hg hcons =>
+    have ht := (hS.nextEv_of_next hn).1
+    have hH := invS_iff.mp (guard_invS hc ht (Or.inl hS')).1
     obtain ⟨h1, h2, h3⟩ := add_facts hc ht
-    exact ⟨e, hn, Or.inr ⟨r, addLike_add hc hn none none none, hH, hg, revShapeS hH hg hS, h1,
+    exact ⟨e, hn, Or.inr ⟨r, addLike_addN hS hc hn none none none, hH, hg, revShapeS hH hg hS', h1,
       h2, h3⟩⟩
   | @revW e r x wp hn hx hg _ hcons =>
-    obtain ⟨t, ht⟩ := Model.exists_nextEv_of_nextP hn
-    have hH := hc.add ht (M.ext_write _ _ _ hc.cons (P.idx_of_nextEv ht) hx)
+    have ht := (hS.nextEv_of_next hn).1
+    have hH := invS_iff.mp (guard_invS hc ht (Or.inr hx.isWrite)).1
     obtain ⟨h1, h2, h3⟩ := add_facts hc ht
-    exact ⟨e, hn, Or.inr ⟨r, addLike_add hc hn none none none, hH, hg,
+    exact ⟨e, hn, Or.inr ⟨r, addLike_addN hS hc hn none none none, hH, hg,
       revShapeW hH hg hx h1 wp, h1, h2, h3⟩⟩
 
 variable {c c' : Config Q}
 
 /-- Protection is preserved by every step, and a protected event stays (Must's `StepM.prot`). -/
-theorem StepX.prot (hT : TieQ9 M tie) (h : StepX M tie P c c') (hc : c.Inv M P) {x : Ev Q}
+theorem StepN.prot (hS : SchedSel M P pend next) (hT : TieQ9E M' tie) (h : StepN M tie next c c') (hc : c.InvE M P) {x : Ev Q}
     (hx : c.Prot x) : x ∈ c'.G.events ∧ c'.Prot x := by
-  obtain ⟨e, -, hA | ⟨r, hA, hH, hg, hR, he, hread, -⟩⟩ := h.shape hc
+  obtain ⟨e, -, hA | ⟨r, hA, hH, hg, hR, he, hread, -⟩⟩ := h.shape hS hc
   · refine ⟨?_, hA.prot hc hx⟩
     rw [hA.events]
     exact Finset.mem_insert_of_mem (hx.mem hc)
   · exact Prot.revisit hT hH hg hR he hread (hA.prot hc hx)
 
 /-- A protected event is not deleted by a revisit step. -/
-theorem prot_not_del_step {e r x : Ev Q} (hc : c.Inv M P) (hA : AddLike c (c.add e none none none) e)
-    (hH : (c.add e none none none).Inv M P) (hg : RevGuard tie (c.add e none none none) r e)
+theorem prot_not_del_step {e r x : Ev Q} (hc : c.InvE M P) (hA : AddLike c (c.add e none none none) e)
+    (hH : (c.add e none none none).InvE M P) (hg : RevGuard tie (c.add e none none none) r e)
     (hread : ∀ r', (c.add e none none none).G.rf r' ≠ some (.snd e) ∧
       (c.add e none none none).G.mrf r' ≠ some (.w e)) (hx : c.Prot x) :
     x ∉ (c.add e none none none).del r e :=
   prot_not_del hH hg hread (hA.prot hc hx)
 
 /-- `porf` paths into a protected event survive every step. -/
-theorem StepX.porf_of_prot (h : StepX M tie P c c') (hc : c.Inv M P) {a b : Ev Q}
+theorem StepN.porf_of_prot (hS : SchedSel M P pend next) (h : StepN M tie next c c') (hc : c.InvE M P) {a b : Ev Q}
     (hb : c.Prot b) (hab : c.G.porf a b) : c'.G.porf a b := by
-  obtain ⟨e, -, hA | ⟨r, hA, hH, hg, hR, -, hread, -⟩⟩ := h.shape hc
+  obtain ⟨e, -, hA | ⟨r, hA, hH, hg, hR, -, hread, -⟩⟩ := h.shape hS hc
   · exact hA.porf hc hab
   · exact porf_revisit_of_prot hH hg hR hread (hA.prot hc hb) (hA.porf hc hab)
 
 /-- Along a sequence of steps a protected event stays protected and in the graph (Must's
 `StepSeq.prot`). -/
-theorem StepSeq.prot (hT : TieQ9 M tie) {S : List (Config Q)} {d : Config Q}
-    (h : StepSeq M tie P c S d) (hc : c.Inv M P) {x : Ev Q} (hx : c.Prot x) :
+theorem StepSeqN.prot (hS : SchedSel M P pend next) (hT : TieQ9E M' tie) {S : List (Config Q)}
+    {d : Config Q} (h : StepSeqN M tie next c S d) (hc : c.InvE M P) {x : Ev Q} (hx : c.Prot x) :
     (∀ d' ∈ S, x ∈ d'.G.events ∧ d'.Prot x) ∧ x ∈ d.G.events ∧ d.Prot x := by
   induction h with
   | nil c => exact ⟨fun _ h => absurd h List.not_mem_nil, hx.mem hc, hx⟩
   | cons hs _ ih =>
-    obtain ⟨h1, h2⟩ := hs.prot hT hc hx
-    obtain ⟨ih1, ih2⟩ := ih (hs.inv hc) h2
+    obtain ⟨h1, h2⟩ := StepN.prot hS hT hs hc hx
+    obtain ⟨ih1, ih2⟩ := ih (StepN.invE hS hs hc) h2
     refine ⟨fun d' hd' => ?_, ih2⟩
     rcases List.mem_cons.mp hd' with rfl | hd'
     · exact ⟨h1, h2⟩
@@ -470,13 +471,13 @@ theorem placeAfter_filter {l : List (Ev Q)} {e : Ev Q} {wp : MSrc Q} {p : Ev Q �
   | w q => exact List.filter_insertAfter_of_neg hp
 
 /-- Every step keeps the relative `co` order of the events present before and after it. -/
-theorem StepX.co_filter (h : StepX M tie P c c') (hc : c.Inv M P) (l : Loc) :
+theorem StepN.co_filter (hS : SchedSel M P pend next) (h : StepN M tie next c c') (hc : c.InvE M P) (l : Loc) :
     (c'.G.co l).filter (fun z => decide (z ∈ c.G.events)) =
       (c.G.co l).filter (fun z => decide (z ∈ c'.G.events)) := by
   have hco : ∀ z ∈ c.G.co l, z ∈ c.G.events := fun z hz => hc.wf.co_sub hz
   cases h with
   | @nr e src msrc out hnr =>
-    have hA := addLike_add hc hnr.1 src msrc out
+    have hA := addLike_addN hS hc hnr.1 src msrc out
     have hnw : ¬ e.IsWriteOf l := by
       intro hw
       rcases hnr.2 with ⟨v, hN, -⟩ | ⟨hR, -⟩ | ⟨x, hx, -⟩ | ⟨hS, -⟩ | ⟨hL, -⟩
@@ -489,7 +490,7 @@ theorem StepX.co_filter (h : StepX M tie P c c') (hc : c.Inv M P) (l : Loc) :
     rw [add_co, if_neg hnw, List.filter_eq_self.mpr fun z hz => by simp [hco z hz],
       List.filter_eq_self.mpr fun z hz => by simp [Config.add, hco z hz]]
   | @nrW e x wp hn hx _ _ =>
-    have hA := addLike_addAt hc hn wp
+    have hA := addLike_addAtN hS hc hn wp
     change (if e.IsWriteOf l then placeAfter (c.G.co l) e wp else c.G.co l).filter _ =
       (c.G.co l).filter (fun z => decide (z ∈ insert e c.G.events))
     have hr : (c.G.co l).filter (fun z => decide (z ∈ insert e c.G.events)) = c.G.co l :=
@@ -499,16 +500,16 @@ theorem StepX.co_filter (h : StepX M tie P c c') (hc : c.Inv M P) (l : Loc) :
     · rw [placeAfter_filter (by simp [hA.nmem])]
       exact List.filter_eq_self.mpr fun z hz => by simp [hco z hz]
     · exact List.filter_eq_self.mpr fun z hz => by simp [hco z hz]
-  | @revS e r hn hS hg hcons =>
-    have hA := addLike_add hc hn none none none
-    have hnw : ¬ e.IsWriteOf l := fun hw => hw.isWrite.not_isSend hS
+  | @revS e r hn hS' hg hcons =>
+    have hA := addLike_addN hS hc hn none none none
+    have hnw : ¬ e.IsWriteOf l := fun hw => hw.isWrite.not_isSend hS'
     change (((c.G.add e none none none).remove _).co l).filter _ =
       (c.G.co l).filter (fun z => decide (z ∈ ((c.G.add e none none none).remove _).events))
     simp only [Graph.remove, restrict_co, restrict_events, add_co, if_neg hnw, List.filter_filter]
     refine List.filter_congr fun z hz => ?_
     simp [hco z hz]
   | @revW e r x wp hn hx hg _ hcons =>
-    have hA := addLike_add hc hn none none none
+    have hA := addLike_addN hS hc hn none none none
     set H := c.add e none none none with hHdef
     have heK : e ∉ (H.G.remove (insert e (H.del r e))).events := by
       simp [Graph.remove]
@@ -546,15 +547,16 @@ theorem StepX.co_filter (h : StepX M tie P c c') (hc : c.Inv M P) (l : Loc) :
       simp [hco z hz]
 
 /-- Events present along a whole sequence of steps keep their relative `co` order. -/
-theorem StepSeq.co_filter {S : List (Config Q)} {d : Config Q} (h : StepSeq M tie P c S d)
-    (hc : c.Inv M P) {E : Finset (Ev Q)} (hE : E ⊆ c.G.events)
+theorem StepSeqN.co_filter (hS : SchedSel M P pend next) {S : List (Config Q)} {d : Config Q}
+    (h : StepSeqN M tie next c S d)
+    (hc : c.InvE M P) {E : Finset (Ev Q)} (hE : E ⊆ c.G.events)
     (hES : ∀ d' ∈ S, E ⊆ d'.G.events) (l : Loc) :
     (d.G.co l).filter (fun z => decide (z ∈ E)) = (c.G.co l).filter (fun z => decide (z ∈ E)) := by
   induction h with
   | nil => rfl
   | @cons a b d' S' hs _ ih =>
     have hEb : E ⊆ b.G.events := hES b (List.mem_cons_self ..)
-    rw [ih (hs.inv hc) hEb (fun d'' hd'' => hES d'' (List.mem_cons_of_mem _ hd''))]
+    rw [ih (StepN.invE hS hs hc) hEb (fun d'' hd'' => hES d'' (List.mem_cons_of_mem _ hd''))]
     have h1 : (b.G.co l).filter (fun z => decide (z ∈ E)) =
         ((b.G.co l).filter (fun z => decide (z ∈ a.G.events))).filter
           (fun z => decide (z ∈ E)) := by
@@ -571,7 +573,74 @@ theorem StepSeq.co_filter {S : List (Config Q)} {d : Config Q} (h : StepSeq M ti
         by_cases hz : z ∈ E
         · simp [hz, hEb hz]
         · simp [hz]
-    rw [h1, h2, hs.co_filter hc l]
+    rw [h1, h2, StepN.co_filter hS hs hc l]
+
+/-! ### The instance for a model -/
+
+section Model
+
+variable {M : Model Q} {P : Program Q} {tie : Tie Q} {c c' : Config Q} {e : Ev Q}
+
+theorem addLike_add (hc : c.Inv M P) (hn : M.nextP P c.G = some e) (src : Option (Src Q))
+    (msrc : Option (MSrc Q)) (out : Option Val) : AddLike c (c.add e src msrc out) e :=
+  addLike_addN (schedSel_nextP M.toModelX P) hc hn src msrc out
+
+theorem addLike_addAt (hc : c.Inv M P) (hn : M.nextP P c.G = some e) (wp : MSrc Q) :
+    AddLike c (c.addAt e wp) e :=
+  addLike_addAtN (schedSel_nextP M.toModelX P) hc hn wp
+
+/-- Every algorithmic step is add-like, or a guarded revisit of the shape `RevShape` from
+`H = c + e` (Must's case split of `StepM`). -/
+theorem StepX.shape {c c' : Config Q} (h : StepX M tie P c c') (hc : c.Inv M P) :
+    ∃ e, M.nextP P c.G = some e ∧ (AddLike c c' e ∨
+      ∃ r, AddLike c (c.add e none none none) e ∧ (c.add e none none none).Inv M P ∧
+        RevGuard tie (c.add e none none none) r e ∧ RevShape (c.add e none none none) r e c' ∧
+        e ∈ (c.add e none none none).G.events ∧
+        (∀ r', (c.add e none none none).G.rf r' ≠ some (.snd e) ∧
+          (c.add e none none none).G.mrf r' ≠ some (.w e)) ∧
+        (∀ x ∈ (c.add e none none none).G.events, x ≠ e →
+          (c.add e none none none).pos x < (c.add e none none none).pos e)) := by
+  cases h with
+  | @nr e src msrc out h => exact ⟨e, h.1, Or.inl (addLike_add hc h.1 src msrc out)⟩
+  | @nrW e x wp hn hx _ _ => exact ⟨e, hn, Or.inl (addLike_addAt hc hn wp)⟩
+  | @revS e r hn hS hg hcons =>
+    obtain ⟨t, ht⟩ := Model.exists_nextEv_of_nextP hn
+    have hH := hc.add ht (M.ext_send _ _ hc.cons (P.idx_of_nextEv ht) hS)
+    obtain ⟨h1, h2, h3⟩ := add_facts hc ht
+    exact ⟨e, hn, Or.inr ⟨r, addLike_add hc hn none none none, hH, hg, revShapeS hH hg hS, h1,
+      h2, h3⟩⟩
+  | @revW e r x wp hn hx hg _ hcons =>
+    obtain ⟨t, ht⟩ := Model.exists_nextEv_of_nextP hn
+    have hH := hc.add ht (M.ext_write _ _ _ hc.cons (P.idx_of_nextEv ht) hx)
+    obtain ⟨h1, h2, h3⟩ := add_facts hc ht
+    exact ⟨e, hn, Or.inr ⟨r, addLike_add hc hn none none none, hH, hg,
+      revShapeW hH hg hx h1 wp, h1, h2, h3⟩⟩
+
+theorem StepX.prot (hT : TieQ9 M tie) (h : StepX M tie P c c') (hc : c.Inv M P) {x : Ev Q}
+    (hx : c.Prot x) : x ∈ c'.G.events ∧ c'.Prot x :=
+  StepN.prot (schedSel_nextP M.toModelX P) hT h hc hx
+
+theorem StepX.porf_of_prot (h : StepX M tie P c c') (hc : c.Inv M P) {a b : Ev Q}
+    (hb : c.Prot b) (hab : c.G.porf a b) : c'.G.porf a b :=
+  StepN.porf_of_prot (schedSel_nextP M.toModelX P) h hc hb hab
+
+theorem StepSeq.prot (hT : TieQ9 M tie) {S : List (Config Q)} {d : Config Q}
+    (h : StepSeq M tie P c S d) (hc : c.Inv M P) {x : Ev Q} (hx : c.Prot x) :
+    (∀ d' ∈ S, x ∈ d'.G.events ∧ d'.Prot x) ∧ x ∈ d.G.events ∧ d.Prot x :=
+  StepSeqN.prot (schedSel_nextP M.toModelX P) hT h hc hx
+
+theorem StepX.co_filter (h : StepX M tie P c c') (hc : c.Inv M P) (l : Loc) :
+    (c'.G.co l).filter (fun z => decide (z ∈ c.G.events)) =
+      (c.G.co l).filter (fun z => decide (z ∈ c'.G.events)) :=
+  StepN.co_filter (schedSel_nextP M.toModelX P) h hc l
+
+theorem StepSeq.co_filter {S : List (Config Q)} {d : Config Q} (h : StepSeq M tie P c S d)
+    (hc : c.Inv M P) {E : Finset (Ev Q)} (hE : E ⊆ c.G.events)
+    (hES : ∀ d' ∈ S, E ⊆ d'.G.events) (l : Loc) :
+    (d.G.co l).filter (fun z => decide (z ∈ E)) = (c.G.co l).filter (fun z => decide (z ∈ E)) :=
+  StepSeqN.co_filter (schedSel_nextP M.toModelX P) h hc hE hES l
+
+end Model
 
 end Mixed.Pf
 

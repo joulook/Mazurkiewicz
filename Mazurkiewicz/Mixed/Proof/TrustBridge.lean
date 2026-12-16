@@ -2,7 +2,7 @@ import Mazurkiewicz.Mixed.Proof.Model
 import Mazurkiewicz.Models.Model
 
 /-!
-# Mixed M1: the bridge to Trust
+# Mixed: the bridge to Trust
 
 A Trust graph is a mixed graph with memory labels only, no message source, no ND outcome
 (`Graph.ofTrust`). The translation:

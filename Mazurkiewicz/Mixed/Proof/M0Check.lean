@@ -1,28 +1,29 @@
 import Mazurkiewicz.Mixed.Proof.M0Corr
 
 /-!
-# Mixed M2: checked counterparts of the M2 theorems on the M0 explorer
+# Mixed: checked counterparts of the theorems on the search, on the reference explorer
 
-These are **checks** (`#guard`, evaluation, no `native_decide`), not proofs. They run M0's
-executable explorer (`Mixed/Explore.lean`, variant `.ref`, ties `.least`, `.greatest`, `.ctx`) on the programs of
-`M0Corr.progsW` (K1–K12, W1–W5) under **every** thread order, and test the executable
-counterparts of the proved statements:
+These are **checks** (`#guard`, evaluation, no `native_decide`), not proofs. They run the reference
+explorer's executable explorer (`Mixed/Explore.lean`, variant `.ref`, ties `.least`, `.greatest`,
+`.ctx`) on the programs of `M0Corr.progsW` (K1–K12, W1–W5) under **every** thread order, and test
+the executable counterparts of the proved statements:
 
-* `optimalityX` / `ReachX.eq_of_abs_eq` (no graph is reached twice): M0's `dfs` counts
-  `repeated = 0` on every run, the run is not cut by fuel, and the reported signatures are
+* `optimalityX` / `ReachX.eq_of_abs_eq` (no graph is reached twice): the reference explorer's `dfs`
+  counts `repeated = 0` on every run, the run is not cut by fuel, and the reported signatures are
   pairwise distinct;
-* `StepX.branch_inj` (one successor per branch): on every configuration M0 reaches, the
-  successor list of `succs` has pairwise distinct signatures;
-* `reported_mem_semX` (soundness): every configuration M0 reaches without next event translates
-  (`toPf`) to a well-formed, consistent proof-level graph, decided by the proved deciders
-  `wfPfB_iff`, `consPfB_iff`.
+* `StepX.branch_inj` (one successor per branch): on every configuration the reference explorer
+  reaches, the successor list of `succs` has pairwise distinct signatures;
+* `reported_mem_semX` (soundness): every configuration the reference explorer reaches without next
+  event translates (`toPf`) to a well-formed, consistent proof-level graph, decided by the proved
+  deciders `wfPfB_iff`, `consPfB_iff`.
 
 Also checked: no dead end, and on every run the reported signature set equals the operational
 oracle's (`oracleSigs`). The counts are pinned exactly.
 
-What is **not** proved: the successor correspondence (M0's `succs` enumerates exactly the
-`StepX` successors of the translated configuration, with agreeing ties), hence nothing here
-transfers `exploreX_spec` to M0's `dfs`. These guards are evidence, not that correspondence.
+What is **not** proved: the successor correspondence (the reference explorer's `succs` enumerates
+exactly the `StepX` successors of the translated configuration, with agreeing ties), hence nothing
+here transfers `exploreX_spec` to the reference explorer's `dfs`. These guards are evidence, not
+that correspondence.
 -/
 
 namespace Mixed.Corr

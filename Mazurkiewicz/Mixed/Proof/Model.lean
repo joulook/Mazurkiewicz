@@ -2,7 +2,7 @@ import Mazurkiewicz.Mixed.Proof.Ops
 import Mazurkiewicz.Must.Exec
 
 /-!
-# Mixed M1: programs, the model interface with typed extension clauses, the SC instance
+# Mixed: programs, the model interface with typed extension clauses, the SC instance
 
 Consistency for SC with asynchronous messages is `Wf ∧ Acyclic hb`; the asynchronous
 communication model adds no condition.
@@ -148,9 +148,8 @@ end Program
 
 /-! ### The model interface -/
 
-/-- A memory and communication model (Must's `Model`, with typed extension clauses, one
-per kind of event). -/
-structure Model (Q : Type) [DecidableEq Q] [Membership Val Q] where
+/-- A model whose write clauses depend on the program (`Model` without `ext_write`). -/
+structure ModelX (Q : Type) [DecidableEq Q] [Membership Val Q] where
   /-- the consistency predicate -/
   cons : Graph Q → Prop
   /-- consistent graphs are well-formed -/
@@ -178,9 +177,16 @@ structure Model (Q : Type) [DecidableEq Q] [Membership Val Q] where
   /-- a fresh read extends reading the `co`-last write of its location -/
   ext_read : ∀ G (e : Ev Q) x, cons G → e.idx = G.cnt e.tid → e.IsReadOf x →
     cons (G.add e none (some (G.maxWrite x)) none)
+
+/-- A memory and communication model (Must's `Model`, with typed extension clauses, one
+per kind of event): a `ModelX` with the write clause. -/
+structure Model (Q : Type) [DecidableEq Q] [Membership Val Q] extends ModelX Q where
   /-- a fresh write extends placed `co`-last -/
   ext_write : ∀ G (e : Ev Q) x, cons G → e.idx = G.cnt e.tid → e.IsWriteOf x →
     cons (G.add e none none none)
+
+instance {Q : Type} [DecidableEq Q] [Membership Val Q] : CoeOut (Model Q) (ModelX Q) :=
+  ⟨Model.toModelX⟩
 
 /-! ### Happens-before under an addition -/
 
@@ -400,5 +406,106 @@ theorem exists_nextEv_of_nextP {G : Graph Q} {e : Ev Q} (h : M.nextP P G = some 
   exact ⟨t, h1⟩
 
 end Model
+
+
+/-! ### Availability and the scheduler for `ModelX` -/
+
+variable [DecidableEq Q] [Membership Val Q]
+
+namespace ModelX
+
+variable (M : ModelX Q) (P : Program Q)
+
+/-- `Model.Usable` for `ModelX`. -/
+def Usable (G : Graph Q) (e : Ev Q) : Prop :=
+  ¬ e.IsRecvB ∨ ∃ s ∈ G.S, M.cons (G.add e (some (.snd s)) none none)
+
+/-- `Model.availM` for `ModelX`. -/
+noncomputable def availM (G : Graph Q) : List (Ev Q) :=
+  P.threads.filterMap fun t =>
+    (P.nextEv G t).filter (fun e => @decide (M.Usable G e) (Classical.propDecidable _))
+
+/-- `Model.nextP` for `ModelX`: the first usable next event in thread order. -/
+noncomputable def nextP (G : Graph Q) : Option (Ev Q) := (M.availM P G).head?
+
+/-- Full: no usable event. Fullness is relative to the program as given, which for a bounded
+program includes its cutoff: if the cutoff falls between an exclusive read and its write, a full
+graph contains the read and no write, since the cutoff removes the mate. -/
+def FullM (G : Graph Q) : Prop := M.availM P G = []
+
+variable {M P}
+
+/-- `Model.mem_availM_iff'` for `ModelX`. -/
+theorem mem_availM_iff' {G : Graph Q} {e : Ev Q} :
+    e ∈ M.availM P G ↔ ∃ t ∈ P.threads, P.nextEv G t = some e ∧ M.Usable G e := by
+  unfold availM
+  rw [List.mem_filterMap]
+  constructor
+  · rintro ⟨t, ht, h⟩
+    obtain ⟨h1, h2⟩ := Option.filter_eq_some_iff.mp h
+    exact ⟨t, ht, h1, @of_decide_eq_true _ (Classical.propDecidable _) h2⟩
+  · rintro ⟨t, ht, h1, h2⟩
+    refine ⟨t, ht, Option.filter_eq_some_iff.mpr ⟨h1, ?_⟩⟩
+    exact @decide_eq_true _ (Classical.propDecidable _) h2
+
+/-- `Model.mem_availM_of_nextP` for `ModelX`. -/
+theorem mem_availM_of_nextP {G : Graph Q} {e : Ev Q} (h : M.nextP P G = some e) :
+    e ∈ M.availM P G := List.mem_of_mem_head? h
+
+/-- `Model.nextP_eq_none_iff` for `ModelX`. -/
+theorem nextP_eq_none_iff {G : Graph Q} : M.nextP P G = none ↔ M.FullM P G :=
+  List.head?_eq_none_iff
+
+end ModelX
+
+/-- The semantics (`Model.Sem` for `ModelX`): well-formed, consistent, full executions. Full is
+`FullM`, relative to the program with its cutoff: a terminal graph of a bounded program need not
+complete every read-modify-write call it starts. -/
+def ModelX.SemE (M : ModelX Q) (P : Program Q) (G : Graph Q) : Prop :=
+  G.Wf ∧ P.Exec G ∧ M.cons G ∧ M.FullM P G
+
+/-- The selection part of a scheduler contract, for the writes `pend` that must go first. -/
+structure SchedSel (M : ModelX Q) (P : Program Q) (pend : Graph Q → Ev Q → Prop)
+    (next : Graph Q → Option (Ev Q)) : Prop where
+  /-- the chosen event is usable -/
+  avail : ∀ G e, next G = some e → e ∈ M.availM P G
+  /-- no event is chosen iff the graph is full -/
+  none_iff : ∀ G, next G = none ↔ M.FullM P G
+  /-- a write that must go first is a write -/
+  pend_write : ∀ G w, pend G w → w.IsWrite
+  /-- a write that must go first is usable -/
+  pend_avail : ∀ G w, pend G w → w ∈ M.availM P G
+  /-- if some write must go first, such a write is chosen -/
+  pend_first : ∀ G, (∃ w, pend G w) → ∃ w, pend G w ∧ next G = some w
+  /-- otherwise the first usable event is chosen -/
+  else_first : ∀ G, (¬ ∃ w, pend G w) → next G = M.nextP P G
+
+section Sched
+
+variable {M : ModelX Q} {R : Program Q} {pend : Graph Q → Ev Q → Prop}
+  {next : Graph Q → Option (Ev Q)}
+
+/-- `nextP` satisfies the selection contract with no write that must go first. -/
+theorem schedSel_nextP (M : ModelX Q) (R : Program Q) :
+    SchedSel M R (fun _ _ => False) (M.nextP R) where
+  avail _ _ h := ModelX.mem_availM_of_nextP h
+  none_iff _ := ModelX.nextP_eq_none_iff
+  pend_write _ _ h := h.elim
+  pend_avail _ _ h := h.elim
+  pend_first _ h := by obtain ⟨_, h⟩ := h; exact h.elim
+  else_first _ _ := rfl
+
+/-- Freshness and program agreement of the chosen event. -/
+theorem SchedSel.nextEv_of_next (hS : SchedSel M R pend next) {G : Graph Q} {e : Ev Q}
+    (h : next G = some e) : R.nextEv G e.tid = some e ∧ e.idx = G.cnt e.tid := by
+  obtain ⟨t, -, hn, -⟩ := ModelX.mem_availM_iff'.mp (hS.avail G e h)
+  have het : e.tid = t := by
+    unfold Program.nextEv at hn
+    obtain ⟨l, -, rfl⟩ := Option.map_eq_some_iff.mp hn
+    rfl
+  rw [het]
+  exact ⟨hn, het ▸ R.idx_of_nextEv hn⟩
+
+end Sched
 
 end Mixed.Pf

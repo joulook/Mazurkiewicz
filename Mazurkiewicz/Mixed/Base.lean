@@ -1,5 +1,5 @@
 /-!
-# Mixed M0: passive types and syntax interpretation (`Base`)
+# Mixed reference explorer: passive types and syntax interpretation (`Base`)
 
 This module is the only code shared by the explorer (`Graph`, `Explore`) and the operational
 oracle (`Oracle`). It holds types, the program syntax `Code`, its interpretation `Code.step`

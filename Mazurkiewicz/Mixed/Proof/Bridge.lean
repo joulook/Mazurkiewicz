@@ -1,7 +1,7 @@
 import Mazurkiewicz.Mixed.Proof.Model
 
 /-!
-# Mixed M1: the bridge to Must
+# Mixed: the bridge to Must
 
 A Must graph is a mixed graph with message labels only, no memory reads-from and empty
 coherence (`Graph.ofMust`). On such graphs:

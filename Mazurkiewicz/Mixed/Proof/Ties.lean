@@ -1,7 +1,7 @@
 import Mazurkiewicz.Mixed.Proof.Forcing
 
 /-!
-# Mixed M2: concrete tie-breaks satisfying Q9, and the `Model.sc` corollaries
+# Mixed: concrete tie-breaks satisfying Q9, and the `Model.sc` corollaries
 
 Mirrors Must's selections (`Must.Sel`, `Must.Sel.least`, `greatest`, `ite`, `parity`,
 `Sel.pick`, `Sel.pick_spec`, `Sel.pick_isSome` in `Must/Exec.lean`) and `Must.tieQ9_pick`
@@ -89,8 +89,8 @@ def ite (p : Graph Q → Ev Q → Bool) (A B : Sel Q) : Sel Q where
     · exact A.isSome X e I hI
     · exact B.isSome X e I hI
 
-/-- Context-cardinality parity (Must's `Sel.parity`, M0's `TieK.ctx`): the least identity if the
-context has an even number of events, the greatest otherwise. -/
+/-- Context-cardinality parity (Must's `Sel.parity`, the reference explorer's `TieK.ctx`): the least
+identity if the context has an even number of events, the greatest otherwise. -/
 def ctx : Sel Q := ite (fun X _ => decide (X.events.card % 2 = 0)) least greatest
 
 /-- The tie-break of a selection (Must's `Sel.pick`). -/

@@ -1,7 +1,7 @@
 import Mazurkiewicz.Mixed.Base
 
 /-!
-# Mixed M0: the explorer's graphs (`Graph`)
+# Mixed reference explorer: the explorer's graphs (`Graph`)
 
 A graph is an array of events, each with its message source `rf` (receives), its memory source
 `mrf` (loads) and its choice `nd`, and the coherence order `co` of the single location `x`.

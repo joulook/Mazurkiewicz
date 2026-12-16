@@ -2,7 +2,7 @@ import Mazurkiewicz.Mixed.Graph
 import Std.Data.HashSet
 
 /-!
-# Mixed M0: the reference explorer (`Explore`)
+# Mixed reference explorer: the reference explorer (`Explore`)
 
 * `nextX`: the first usable next event in `threads` order; a `recvB` is usable iff some unread
   send of the graph is addressed to its thread with a value its predicate accepts.

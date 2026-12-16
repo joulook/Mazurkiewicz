@@ -3,7 +3,7 @@ import Mathlib.Data.Set.Finite.Lattice
 import Mathlib.Data.Fintype.Card
 
 /-!
-# Mixed M2: finiteness and termination (Must's `reach_finite`, M9)
+# Mixed: finiteness and termination (Must's `reach_finite`)
 
 * `exec_finite`: for every `k`, the well-formed executions of `P` with `k` events form a finite
   set (each is a smaller one plus a `porf`-maximal event, with its sources, outcome and `co`
@@ -217,21 +217,83 @@ theorem reachX_finite (hT : TieQ9 M tie) {n : ℕ} (hb : P.Bounded n) :
   · intro x hx y hy h
     exact ReachX.eq_of_abs_eq hT hb hx hy h
 
+/-! ### Termination for a scheduler, without uniqueness -/
+
+section Sched
+
+variable {M : ModelX Q} {next : Graph Q → Option (Ev Q)} {pend : Graph Q → Ev Q → Prop}
+
+theorem ReachN.invE (hS : SchedSel M P pend next) {c : Config Q} (h : ReachN M tie next c) :
+    c.InvE M P := by
+  induction h with
+  | refl => exact Config.inv_init
+  | tail _ hs ih => exact StepN.invE hS hs ih
+
+/-- **Finiteness without uniqueness**: a bounded program has finitely many reachable
+configurations for a scheduler. A configuration is determined by its graph and its order, and its
+order lists the events of its graph without repetition, so it is one of finitely many
+permutations. -/
+theorem reachN_finite (hS : SchedSel M P pend next) {n : ℕ} (hb : P.Bounded n) :
+    {c : Config Q | ReachN M tie next c}.Finite := by
+  have hGs : {G : Graph Q | ∃ k ∈ Finset.range (P.threads.length * n + 1),
+      G.Wf ∧ P.Exec G ∧ G.events.card = k}.Finite := by
+    refine (Set.Finite.biUnion (Finset.finite_toSet (Finset.range (P.threads.length * n + 1)))
+      fun k _ => exec_finite (P := P) k).subset ?_
+    rintro G ⟨k, hk, h⟩
+    exact Set.mem_biUnion (Finset.mem_coe.mpr hk) h
+  have hT : (⋃ G ∈ {G : Graph Q | ∃ k ∈ Finset.range (P.threads.length * n + 1),
+      G.Wf ∧ P.Exec G ∧ G.events.card = k},
+      (fun l => (G, l)) '' {l : List (Ev Q) | l ∈ G.events.toList.permutations}).Finite :=
+    Set.Finite.biUnion hGs fun G _ => (List.finite_toSet _).image _
+  refine Set.Finite.of_finite_image (f := fun c : Config Q => (c.G, c.order)) (hT.subset ?_) ?_
+  · rintro _ ⟨c, hcR, rfl⟩
+    have hi := ReachN.invE hS (show ReachN M tie next c from hcR)
+    have hle := card_le_of_bounded hi.wf hi.exec hb
+    refine Set.mem_biUnion (x := c.G)
+      ⟨c.G.events.card, Finset.mem_range.mpr (by omega), hi.wf, hi.exec, rfl⟩ ⟨c.order, ?_, rfl⟩
+    change c.order ∈ c.G.events.toList.permutations
+    rw [List.mem_permutations]
+    exact (List.perm_ext_iff_of_nodup hi.nodup (Finset.nodup_toList _)).mpr fun a => by
+      rw [hi.mem, Finset.mem_toList]
+  · intro x _ y _ h
+    exact Config.eq_of_G_order (congrArg Prod.fst h) (congrArg Prod.snd h)
+
 /-- A nonempty chain of steps. -/
-theorem stepSeq_of_transGen {a b : Config Q} (h : TransGen (StepX M tie P) a b) :
-    ∃ S, S ≠ [] ∧ StepSeq M tie P a S b := by
+theorem stepSeq_of_transGen {a b : Config Q} (h : TransGen (StepN M tie next) a b) :
+    ∃ S, S ≠ [] ∧ StepSeqN M tie next a S b := by
   induction h with
   | single h => exact ⟨[_], List.cons_ne_nil _ _, .single h⟩
   | tail _ h ih =>
     obtain ⟨S, -, hS⟩ := ih
     exact ⟨S ++ [_], by simp, hS.append (.single h)⟩
 
+/-- No configuration with the invariant is reached from itself by a nonempty chain of steps
+(the frozen argument, `StepSeqN.eq_nil_of_graph_eq`). -/
+theorem StepN.transGen_irrefl (hS : SchedSel M P pend next) (hT : TieQ9E M tie) {a : Config Q}
+    (ha : a.InvE M P) : ¬ TransGen (StepN M tie next) a a := by
+  intro h
+  obtain ⟨S, hne, hS'⟩ := stepSeq_of_transGen h
+  exact hne (StepSeqN.eq_nil_of_graph_eq hS hT ha hS' rfl)
+
+/-- **Termination for a scheduler**: the converse of `StepN` is well-founded on the reachable
+configurations of a bounded program. -/
+theorem stepN_wf (hS : SchedSel M P pend next) (hT : TieQ9E M tie) {n : ℕ} (hb : P.Bounded n) :
+    WellFounded (fun b a : {c : Config Q // ReachN M tie next c} => StepN M tie next a.1 b.1) := by
+  haveI : Finite {c : Config Q // ReachN M tie next c} := (reachN_finite hS hb).to_subtype
+  let R : {c : Config Q // ReachN M tie next c} → {c : Config Q // ReachN M tie next c} → Prop :=
+    fun b a => TransGen (StepN M tie next) a.1 b.1
+  haveI : IsTrans _ R := ⟨fun a b c h1 h2 => h2.trans h1⟩
+  haveI : Std.Irrefl R := ⟨fun a h => StepN.transGen_irrefl hS hT (ReachN.invE hS a.2) h⟩
+  exact Subrelation.wf (fun h => TransGen.single h) (Finite.wellFounded_of_trans_of_irrefl R)
+
+end Sched
+
 /-- No configuration with the invariant is reached from itself by a nonempty chain of steps. -/
 theorem StepX.transGen_irrefl (hT : TieQ9 M tie) {a : Config Q} (ha : a.Inv M P) :
     ¬ TransGen (StepX M tie P) a a := by
   intro h
   obtain ⟨S, hne, hS⟩ := stepSeq_of_transGen h
-  exact hne (hS.eq_nil_of_graph_eq hT ha rfl)
+  exact hne (StepSeqN.eq_nil_of_graph_eq (schedSel_nextP M.toModelX P) hT ha hS rfl)
 
 /-- **Termination**: for a bounded program, the converse of `StepX` is well-founded on the
 reachable configurations (no infinite sequence of algorithmic steps from the initial
@@ -250,3 +312,5 @@ end Mixed.Pf
 #print axioms Mixed.Pf.exec_finite
 #print axioms Mixed.Pf.reachX_finite
 #print axioms Mixed.Pf.stepX_wf
+#print axioms Mixed.Pf.reachN_finite
+#print axioms Mixed.Pf.stepN_wf

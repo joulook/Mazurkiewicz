@@ -5,7 +5,7 @@ import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.Data.Set.Card
 
 /-!
-# Mixed M2: the explorer and `exploreX_spec` (Must's `ExploreM.lean`)
+# Mixed: the explorer and `exploreX_spec` (Must's `ExploreM.lean`)
 
 Mirrors Must's `ExploreC.dfs`/`explore` and `ExploreM.lean` (`dfs_succ`, `dfs_exhausted`,
 `Covers`, `dfsFold_spec`, `dfs_spec`, `desc_iff`, `card_descF`, `dfsFold_fuel`, `dfs_fuel`,

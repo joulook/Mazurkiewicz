@@ -1,7 +1,7 @@
 import Mazurkiewicz.Mixed.Proof.ExecX
 
 /-!
-# Mixed M2b (A): the executable successor function and `exploreXC_spec`
+# Mixed: the executable successor function and `exploreXC_spec`
 
 Must's `stepM` / `mem_stepM_iff` / `stepM_spec` (`Must/ExploreC.lean`, `Must/AlgCompute.lean`,
 `Must/Branch.lean`) for the mixed search, with the deciders of `ExecX.lean`:
@@ -11,9 +11,10 @@ Must's `stepM` / `mem_stepM_iff` / `stepM_spec` (`Must/ExploreC.lean`, `Must/Alg
   decidable; equal to `RevCond`, `RevGuard`, `NrAdd`, `BranchStep` (with `Model.sc` and
   `tieOf Model.sc T`) on configurations with `Inv` (`revCondC_iff`, `revGuardC_iff`,
   `branchStepC_iff`).
-* `branchesC c e`: the candidate branches, in M0's order (sources: sends in insertion order,
-  then `⊥`; memory sources: `init`, then `co`; outcomes increasing; write positions: `init`, then
-  `co`; revisitees in insertion order). `succC T P`: filter by `BranchStepC`, map by `applyC`.
+* `branchesC c e`: the candidate branches, in the reference explorer's order (sources: sends in
+  insertion order, then `⊥`; memory sources: `init`, then `co`; outcomes increasing; write
+  positions: `init`, then `co`; revisitees in insertion order). `succC T P`: filter by
+  `BranchStepC`, map by `applyC`.
 * `succC_spec`: `SuccSpec Model.sc (tieOf Model.sc T) P (succC T P)`.
 * `exploreXC T P fuel := exploreX (succC T P) fuel` (executable); **`exploreXC_spec`**.
 -/
@@ -180,7 +181,7 @@ theorem nrAddC_iff {P : Program Q} {G : Graph Q} (hS : G.Supp) (hC : G.CoLoc) {e
     (out : Option Val) : NrAddC G e src msrc out ↔ NrAdd Model.sc P G e src msrc out := by
   have hk := Graph.consSCB_iff (hS.add e src msrc out) (hC.add e src msrc out)
   have hsc : Model.sc.cons (G.add e src msrc out) ↔ Model.ConsSC (G.add e src msrc out) := Iff.rfl
-  unfold NrAddC NrAdd
+  unfold NrAddC NrAdd NrAddN
   rw [hk, hsc, and_iff_right hn]
   refine or_congr ?_ (or_congr Iff.rfl (or_congr ?_ Iff.rfl))
   · constructor
@@ -290,7 +291,7 @@ def coOf (G : Graph Q) (e : Ev Q) : List (Ev Q) :=
   | some x => G.co x
   | none => []
 
-/-- The candidate branches at `c` for the next event `e`, in M0's order. -/
+/-- The candidate branches at `c` for the next event `e`, in the reference explorer's order. -/
 def branchesC (c : Config Q) (e : Ev Q) : List (Branch Q) :=
   let H := c.add e none none none
   let srcs : List (Option (Src Q)) :=

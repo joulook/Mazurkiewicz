@@ -1,7 +1,7 @@
 import Mazurkiewicz.Mixed.Proof.Persist
 
 /-!
-# Mixed M2: Lemma A.18 (frozen prefixes), Must's `OptimalPersist.lean` with memory
+# Mixed: Lemma A.18 (frozen prefixes), Must's `OptimalPersist.lean` with memory
 
 `Frozen k c d`: the first `k` events of `c` are a prefix of `d`'s order and keep their message
 sources, memory sources and outcomes. `no_revisit_of_prefix`: along a sequence of steps from `c`
@@ -19,7 +19,8 @@ namespace Mixed.Pf
 open Relation Graph Config
 
 variable {Q : Type} [DecidableEq Q] [Membership Val Q]
-variable {M : Model Q} {P : Program Q} {tie : Tie Q}
+variable {M M' : ModelX Q} {P : Program Q} {tie : Tie Q} {next : Graph Q → Option (Ev Q)}
+  {pend : Graph Q → Ev Q → Prop}
 
 /-- A read and its source in a well-formed graph. -/
 theorem Graph.Wf.reads_kind {G : Graph Q} (hG : G.Wf) {s x : Ev Q}
@@ -116,10 +117,10 @@ theorem mem_take_succ {y : Ev Q} :
   rw [h, List.mem_append, List.mem_singleton]
 
 /-- Must's `revisit_facts`, for both revisit shapes. -/
-theorem revisit_facts {a b : Config Q} {e r' : Ev Q} (ha : a.Inv M P)
-    (hA : AddLike a (a.add e none none none) e) (hH : (a.add e none none none).Inv M P)
+theorem revisit_facts {a b : Config Q} {e r' : Ev Q} (ha : a.InvE M P)
+    (hA : AddLike a (a.add e none none none) e) (hH : (a.add e none none none).Inv Model.wfM P)
     (hg : RevGuard tie (a.add e none none none) r' e)
-    (hR : RevShape (a.add e none none none) r' e b) (hbi : b.Inv M P)
+    (hR : RevShape (a.add e none none none) r' e b) (hbi : b.InvE M P)
     (hfa : Frozen k c a) (hfb : Frozen k c b) (hpre : c.order.take (k + 1) <+: a.order) :
     r' ∉ c.order.take k ∧ c.order.take (k + 1) <+: b.order ∧
     c.order[k] ∉ (a.add e none none none).del r' e ∧
@@ -165,13 +166,14 @@ theorem revisit_facts {a b : Config Q} {e r' : Ev Q} (ha : a.Inv M P)
     exact ⟨h1.trans h3, h2.trans h4⟩
 
 /-- Must's `step_phase`. -/
-theorem step_phase (hT : TieQ9 M tie) {a b : Config Q} (h : StepX M tie P a b) (ha : a.Inv M P)
+theorem step_phase (hS : SchedSel M P pend next) (hT : TieQ9E M' tie) {a b : Config Q}
+    (h : StepN M tie next a b) (ha : a.InvE M P)
     (hfa : Frozen k c a) (hfb : Frozen k c b) :
     (Frozen (k + 1) c a → Frozen (k + 1) c b ∨ PhaseB c k hk b) ∧
     (PhaseB c k hk a → PhaseB c k hk b) := by
-  have hb := h.inv ha
+  have hb := StepN.invE hS h ha
   have hxk : c.order[k] ∈ c.order.take (k + 1) := (mem_take_succ hk).mpr (Or.inr rfl)
-  obtain ⟨e, -, hA | ⟨r', hA, hH, hg, hR, he, hread, -⟩⟩ := h.shape ha
+  obtain ⟨e, -, hA | ⟨r', hA, hH, hg, hR, he, hread, -⟩⟩ := h.shape hS ha
   · have hne : ∀ y ∈ a.order, y ≠ e := fun y hy h' => hA.nmem (h' ▸ (ha.mem y).mp hy)
     constructor
     · intro hfA
@@ -259,7 +261,7 @@ theorem step_phase (hT : TieQ9 M tie) {a b : Config Q} (h : StepX M tie P a b) (
       · obtain ⟨h1, h2⟩ := hs₀ s₀ hs
         rcases h2 with h2 | h2
         · exact ⟨(hb.mem _).mp (hfb.1.subset h2), Or.inl h2⟩
-        · obtain ⟨h3, h4⟩ := h.prot hT ha h2
+        · obtain ⟨h3, h4⟩ := h.prot hS hT ha h2
           exact ⟨h3, Or.inr h4⟩
 
 theorem not_phaseB_of_frozen {a : Config Q} (hA : Frozen (k + 1) c a) : ¬ PhaseB c k hk a := by
@@ -268,18 +270,18 @@ theorem not_phaseB_of_frozen {a : Config Q} (hA : Frozen (k + 1) c a) : ¬ Phase
   exact hneq ⟨(hA.2 _ hxk).1, (hA.2 _ hxk).2.1⟩
 
 /-- Must's `seq_phase`. -/
-theorem seq_phase (hT : TieQ9 M tie) {a d : Config Q} {S : List (Config Q)}
-    (h : StepSeq M tie P a S d) (ha : a.Inv M P) (hfa : Frozen k c a)
+theorem seq_phase (hS : SchedSel M P pend next) (hT : TieQ9E M' tie) {a d : Config Q}
+    {S : List (Config Q)} (h : StepSeqN M tie next a S d) (ha : a.InvE M P) (hfa : Frozen k c a)
     (hfS : ∀ d' ∈ S, Frozen k c d') (hph : Frozen (k + 1) c a ∨ PhaseB c k hk a) :
     (Frozen (k + 1) c a ∧ ∀ d' ∈ S, Frozen (k + 1) c d') ∨ PhaseB c k hk d := by
   induction h with
   | nil => exact hph.imp (fun h => ⟨h, fun _ h' => absurd h' List.not_mem_nil⟩) id
   | @cons a' b d' S' hs _ ih =>
     have hfb : Frozen k c b := hfS b (List.mem_cons_self ..)
-    obtain ⟨hstA, hstB⟩ := step_phase hk hT hs ha hfa hfb
+    obtain ⟨hstA, hstB⟩ := step_phase hk hS hT hs ha hfa hfb
     have hphb : Frozen (k + 1) c b ∨ PhaseB c k hk b :=
       hph.elim hstA (fun hB => Or.inr (hstB hB))
-    rcases ih (hs.inv ha) hfb (fun d'' hd'' => hfS d'' (List.mem_cons_of_mem _ hd'')) hphb with
+    rcases ih (StepN.invE hS hs ha) hfb (fun d'' hd'' => hfS d'' (List.mem_cons_of_mem _ hd'')) hphb with
       ⟨hb1, hb2⟩ | hd
     · rcases hph with hA | hB
       · refine Or.inl ⟨hA, fun d'' hd'' => ?_⟩
@@ -292,8 +294,8 @@ theorem seq_phase (hT : TieQ9 M tie) {a d : Config Q} {S : List (Config Q)}
 end Step
 
 /-- **Lemma A.18** (Must's `no_revisit_of_prefix`), with memory sources. -/
-theorem no_revisit_of_prefix (hT : TieQ9 M tie) {c d : Config Q} {S : List (Config Q)}
-    (hc : c.Inv M P) (h : StepSeq M tie P c S d)
+theorem no_revisit_of_prefixN (hS : SchedSel M P pend next) (hT : TieQ9E M' tie) {c d : Config Q}
+    {S : List (Config Q)} (hc : c.InvE M P) (h : StepSeqN M tie next c S d)
     (hfin : ∀ x ∈ c.G.events, d.G.rf x = c.G.rf x ∧ d.G.mrf x = c.G.mrf x) :
     ∀ d' ∈ S, Frozen c.order.length c d' := by
   suffices H : ∀ k ≤ c.order.length, ∀ d' ∈ S, Frozen k c d' from H _ le_rfl
@@ -304,7 +306,7 @@ theorem no_revisit_of_prefix (hT : TieQ9 M tie) {c d : Config Q} {S : List (Conf
     intro hk1
     have hk : k < c.order.length := hk1
     have hfS := ih hk.le
-    rcases seq_phase hk hT h hc (frozen_refl k c) hfS (Or.inl (frozen_refl (k + 1) c)) with
+    rcases seq_phase hk hS hT h hc (frozen_refl k c) hfS (Or.inl (frozen_refl (k + 1) c)) with
       ⟨-, h2⟩ | hB
     · exact h2
     · exfalso
@@ -313,15 +315,36 @@ theorem no_revisit_of_prefix (hT : TieQ9 M tie) {c d : Config Q} {S : List (Conf
       exact hneq (hfin _ hxc)
 
 /-- A.18 in the printed form. -/
-theorem no_revisit_of_prefix' (hT : TieQ9 M tie) {c d : Config Q} {S : List (Config Q)}
-    (hc : c.Inv M P) (h : StepSeq M tie P c S d)
+theorem no_revisit_of_prefix'N (hS : SchedSel M P pend next) (hT : TieQ9E M' tie) {c d : Config Q}
+    {S : List (Config Q)} (hc : c.InvE M P) (h : StepSeqN M tie next c S d)
     (hfin : ∀ x ∈ c.G.events, d.G.rf x = c.G.rf x ∧ d.G.mrf x = c.G.mrf x) :
     ∀ d' ∈ S, c.order <+: d'.order ∧ ∀ x ∈ c.G.events, d'.G.rf x = c.G.rf x ∧
       d'.G.mrf x = c.G.mrf x ∧ d'.G.nd x = c.G.nd x := by
   intro d' hd'
-  obtain ⟨h1, h2⟩ := no_revisit_of_prefix hT hc h hfin d' hd'
+  obtain ⟨h1, h2⟩ := no_revisit_of_prefixN hS hT hc h hfin d' hd'
   rw [List.take_length] at h1 h2
   exact ⟨h1, fun x hx => h2 x ((hc.mem x).mpr hx)⟩
+
+section Model
+
+variable {M : Model Q} {P : Program Q} {tie : Tie Q}
+
+/-- **Lemma A.18** (Must's `no_revisit_of_prefix`), with memory sources. -/
+theorem no_revisit_of_prefix (hT : TieQ9 M tie) {c d : Config Q} {S : List (Config Q)}
+    (hc : c.Inv M P) (h : StepSeq M tie P c S d)
+    (hfin : ∀ x ∈ c.G.events, d.G.rf x = c.G.rf x ∧ d.G.mrf x = c.G.mrf x) :
+    ∀ d' ∈ S, Frozen c.order.length c d' :=
+  no_revisit_of_prefixN (schedSel_nextP M.toModelX P) hT hc h hfin
+
+/-- A.18 in the printed form. -/
+theorem no_revisit_of_prefix' (hT : TieQ9 M tie) {c d : Config Q} {S : List (Config Q)}
+    (hc : c.Inv M P) (h : StepSeq M tie P c S d)
+    (hfin : ∀ x ∈ c.G.events, d.G.rf x = c.G.rf x ∧ d.G.mrf x = c.G.mrf x) :
+    ∀ d' ∈ S, c.order <+: d'.order ∧ ∀ x ∈ c.G.events, d'.G.rf x = c.G.rf x ∧
+      d'.G.mrf x = c.G.mrf x ∧ d'.G.nd x = c.G.nd x :=
+  no_revisit_of_prefix'N (schedSel_nextP M.toModelX P) hT hc h hfin
+
+end Model
 
 end Mixed.Pf
 
