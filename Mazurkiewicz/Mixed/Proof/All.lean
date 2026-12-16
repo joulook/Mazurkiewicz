@@ -1,0 +1,145 @@
+import Mazurkiewicz.Mixed.Proof.Step
+import Mazurkiewicz.Mixed.Proof.Prot
+import Mazurkiewicz.Mixed.Proof.Del
+import Mazurkiewicz.Mixed.Proof.Bridge
+import Mazurkiewicz.Mixed.Proof.TrustBridge
+import Mazurkiewicz.Mixed.Proof.M0Corr
+import Mazurkiewicz.Mixed.Proof.Total
+import Mazurkiewicz.Mixed.Proof.Paths
+import Mazurkiewicz.Mixed.Proof.Forcing
+import Mazurkiewicz.Mixed.Proof.Finite
+import Mazurkiewicz.Mixed.Proof.M0Check
+import Mazurkiewicz.Mixed.Proof.Ties
+import Mazurkiewicz.Mixed.Proof.ExploreX
+import Mazurkiewicz.Mixed.Proof.M0Prog
+import Mazurkiewicz.Mixed.Proof.CrossX
+
+/-! # Mixed M1 and M2: all proof modules, and the axioms of the main lemmas -/
+
+open Mixed.Pf
+
+#print axioms Model.sc
+#print axioms Canon.cons
+#print axioms Config.base_closed
+#print axioms Config.revCond_iff_replay
+#print axioms revCond_iff_replay_step
+#print axioms replay_restrict_iff
+#print axioms restrict_add_self_iff
+#print axioms Config.revCond_self_write
+#print axioms Config.prot_not_del
+#print axioms Config.not_prot_r
+#print axioms Config.DelHyp.del_iff
+#print axioms Config.DelHyp.delList_eq
+#print axioms Config.DelHyp.mem_base
+#print axioms consSC_ofMust_iff
+#print axioms Graph.wf_ofMust_iff
+#print axioms consSC_ofTrust_iff
+#print axioms Graph.wf_ofTrust_iff
+#print axioms Graph.wf_iff_fin
+#print axioms Graph.consSC_iff_fin
+#print axioms Mixed.Corr.wfPfB_iff
+#print axioms Mixed.Corr.consPfB_iff
+#print axioms filter_insert_eq_iff
+
+/-! ### M2 -/
+
+#print axioms StepX.inv
+#print axioms ReachX.sound
+#print axioms reported_mem_semX
+#print axioms Graph.IsPrefixOf.co_eq
+#print axioms Pfx.addAt_eq
+#print axioms addAt_pos_unique
+#print axioms Pfx.stepX_of_next
+#print axioms next_prefix_case1X
+#print axioms case2_nextEv_p₀
+#print axioms case2_unreadX
+#print axioms case2_readers_outX
+#print axioms GetNext.det
+#print axioms ProdSeq.det
+#print axioms producers_lt
+#print axioms card_le_of_bounded
+#print axioms exists_avail_of_sPfx
+#print axioms availM_stable
+#print axioms exists_src_iff
+#print axioms case1_existsX
+#print axioms LoopInv.delHyp
+#print axioms LoopInv.mem_base_eq
+#print axioms LoopInv.delList_eq
+#print axioms LoopInv.reader_mem_A
+#print axioms LoopInv.reader_mem_del
+#print axioms loop_exists
+#print axioms LoopInv.eq_of_brk
+#print axioms LoopInv.brk_porf
+#print axioms LoopInv.brk_porf'
+#print axioms LoopInv.revGuard
+#print axioms LoopInv.revisit_graphS
+#print axioms LoopInv.revisit_graphW
+#print axioms LoopInv.exists_posAgree
+#print axioms case2_existsX
+#print axioms getNext_existsX
+#print axioms prodSeq_existsX
+#print axioms completeX
+#print axioms reported_iff_semX
+#print axioms optimalityX
+#print axioms ReachX.eq_of_abs_eq
+
+#print axioms StepX.co_filter
+#print axioms StepSeq.co_filter
+#print axioms StepSeq.prot
+#print axioms no_revisit_of_prefix'
+#print axioms StepSeq.prot_frozen
+#print axioms after_frozen_step
+#print axioms first_step_nr
+#print axioms cons_delList
+#print axioms Replay.split
+#print axioms forced_case1
+#print axioms case2_tau
+#print axioms getNext_forced
+#print axioms stepSeq_unique_of_pfx
+#print axioms production_uniqueX
+#print axioms StepX.pred_unique
+#print axioms StepX.branch_inj
+#print axioms StepX.desc_disjoint
+#print axioms exec_finite
+#print axioms reachX_finite
+#print axioms stepX_wf
+#print axioms tieQ9_pick
+#print axioms tieQ9_least
+#print axioms tieQ9_greatest
+#print axioms tieQ9_ctx
+#print axioms sc_least_sound
+#print axioms sc_least_complete
+#print axioms sc_least_reported_iff_sem
+#print axioms sc_least_optimality
+#print axioms sc_greatest_sound
+#print axioms sc_greatest_complete
+#print axioms sc_greatest_reported_iff_sem
+#print axioms sc_greatest_optimality
+#print axioms sc_ctx_sound
+#print axioms sc_ctx_complete
+#print axioms sc_ctx_reported_iff_sem
+#print axioms sc_ctx_optimality
+#print axioms succX_spec
+#print axioms dfsX_spec
+#print axioms exploreX_not_exhausted
+#print axioms exploreX_spec
+#print axioms exploreX_sound
+#print axioms exploreX_spec_succX
+#print axioms exploreX_spec_sc
+#print axioms exists_fuel
+#print axioms Mixed.Corr.progPf_bounded
+#print axioms Mixed.Corr.sc_reported_iff_sem_m0
+#print axioms Mixed.Corr.exploreX_spec_m0
+#print axioms Graph.consSCB_iff
+#print axioms Config.porfB_iff
+#print axioms tieC_eq
+#print axioms nextPC_eq
+#print axioms revCondC_iff
+#print axioms revGuardC_iff
+#print axioms branchStepC_iff
+#print axioms succC_spec
+#print axioms exploreXC_spec
+#print axioms exploreXC_sound
+#print axioms exploreXC_spec_of_not_exhausted
+#print axioms Mixed.Corr.exploreXC_spec_m0
+#print axioms Mixed.Corr.exploreXC_m0_of_not_exhausted
