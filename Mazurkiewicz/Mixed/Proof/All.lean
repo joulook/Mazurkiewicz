@@ -15,6 +15,8 @@ import Mazurkiewicz.Mixed.Proof.M0Prog
 import Mazurkiewicz.Mixed.Proof.CrossX
 import Mazurkiewicz.Mixed.Proof.ExclUnique
 import Mazurkiewicz.Mixed.Proof.ExclCount
+import Mazurkiewicz.Mixed.Proof.P2PModel
+import Mazurkiewicz.Mixed.Proof.MixExec
 
 /-! # Mixed: all proof modules, and the axioms of the main lemmas -/
 
@@ -171,3 +173,21 @@ open Mixed.Pf
 #print axioms StepN.branch_inj
 #print axioms succB_spec_inv
 #print axioms exploreR_spec_of_not_exhausted
+
+/-! ### Ordered messages per model -/
+
+#print axioms Model.p2p
+#print axioms Model.mix
+#print axioms Model.fifo
+#print axioms Graph.ConsOrd.ext_recvB
+#print axioms Graph.ConsMix.addAt
+#print axioms consMix_ofMust_iff
+#print axioms consMix_ofMust_iff_comb
+#print axioms reachX_mix_iff_sc
+#print axioms reachX_mix_iff_p2p
+#print axioms reachX_mix_iff_fifo
+#print axioms Graph.consMixB_iff
+#print axioms exploreMixC_spec
+#print axioms mixX_extensible
+#print axioms mixX_exclExtensible
+#print axioms exploreMixEC_spec
