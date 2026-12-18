@@ -37,6 +37,7 @@ import Mazurkiewicz.Induction.Check
 import Mazurkiewicz.Induction.MonoExample
 import Mazurkiewicz.Induction.ErrGraph
 import Mazurkiewicz.Induction.ErrEnc
+import Mazurkiewicz.Induction.ErrProp
 import Mazurkiewicz.Induction.AssertExample
 import Mazurkiewicz.Induction.Bars
 import Mazurkiewicz.Induction.CutBar
