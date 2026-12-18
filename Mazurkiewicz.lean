@@ -56,6 +56,8 @@ import Mazurkiewicz.Induction.Decide.Terms
 import Mazurkiewicz.Induction.RWExample
 import Mazurkiewicz.Induction.RWCount
 import Mazurkiewicz.Induction.RoundsExample
+import Mazurkiewicz.Induction.TreeAutomata
+import Mazurkiewicz.Induction.Readings
 import Mazurkiewicz.Induction.MP.Defs
 import Mazurkiewicz.Induction.MP.Steps
 import Mazurkiewicz.Induction.MP.StepsBase

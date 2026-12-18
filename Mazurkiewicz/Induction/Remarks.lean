@@ -50,8 +50,8 @@ restricted than the paper's.
   step is in `Exec_SC(P)`) is built into `MStep` (`MStep.execSC_left`). The
   paper's certificates have a finite set of states; `Certificate` allows any
   type of states, so the statements generalise the paper's. Park induction is
-  `OrderHom.lfp_le`. Parts (i) (the tree automaton) and (iii) of rem:readings
-  are not formalised.
+  `OrderHom.lfp_le`. Part (i) of rem:readings (the tree automaton) is in
+  `Induction/Readings.lean`; part (iii) is not formalised.
 * rem:forgets: the paper's sentence in (c) is an "only if", a necessary
   condition; here that condition is taken as the definition of "can be checked
   on configurations". `ConfDetermined` is extensional representability of
