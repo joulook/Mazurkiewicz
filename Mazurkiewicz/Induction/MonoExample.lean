@@ -27,10 +27,84 @@ How the text is read here.
 * `f` is the formula of ex:mono for `b ⊙ H`, computed from the graph `H`
   (`fM`, with the computable `traceC`).
 * The two negative examples of ex:mono are checked too: the set without
-  `(1,1,0)` and the set with the unrealised `(0,1,0)` are rejected.
+  `(1,1,0)` and the set with the unrealised `(0,1,0)` are rejected. The
+  first is not 2-inductive (`mono_not_kinductive_wrong`); the second is
+  2-inductive (`mono_kinductive_unrealised`), since `(0,1,0)` is not realised
+  (`mono_not_realised`). `B` is realised (`mono_realised`) and 2-inductive
+  (`mono_kinductive`).
 -/
 
 namespace Trust
+
+section KInd
+
+open Program
+
+variable {P : Program} {A' : Type}
+
+/-- Under the hypotheses below, including a nonempty thread list (the case
+that `check_sound_of_complete` treats separately), an accepting run of
+`Check` with a complete enumerator establishes that `B` is `K`-inductive
+(def:kinductive). This is the second half of the proof of
+`check_sound_of_complete`, as a statement; `1 ≤ K` is not needed. -/
+theorem kinductive_of_check [DecidableEq A'] {E : Enumerator} (hE : E.Complete)
+    (Abs : Abstraction P A') (hne : P.threads ≠ []) {Bad : Set Graph} {abad : A' → Bool}
+    (hdet : Abs.Determines Bad {a | abad a = true}) (hext : ExtClosed P Bad)
+    {B : List A'} (hinit : Abs.α (Graph.init P.mem) ∈ B) (hdisj : ∀ b ∈ B, abad b = false)
+    {K : ℕ} (f : A' → Graph → A')
+    (hf : ∀ G, ExecSC P G → Abs.α G ∈ B →
+      ∀ H, GReach (P.residual G.trace G.memOf) SC H → H.size ≤ K + 1 →
+        f (Abs.α G) H = Abs.α (G.comp H))
+    (hacc : (Check E P B abad Abs.u Abs.μ f K).1 = true) :
+    Abs.KInductive {a | abad a = true} {a | a ∈ B} K := by
+  have hall : (checkItems E P B Abs.u Abs.μ K).all
+      (fun x => checkOK B abad f K x.1 x.2.2) = true := by
+    rw [← check_fst]
+    exact hacc
+  refine ⟨hinit, fun G hG hα => ?_⟩
+  have hα' : Abs.α G ∈ B := hα
+  refine (Abs.stepOK_iff_full hne hdet hext (fun b hb h => ?_) hG).mpr ?_
+  · have hb' : b ∈ B := hb
+    have h' : abad b = true := h
+    rw [hdisj b hb'] at h'
+    cases h'
+  · intro κ hκ F hF
+    have hreach : GReach (P.residual G.trace G.memOf) SC F :=
+      (cover_prefix (Q := P.residual G.trace G.memOf) hκ hF hF.1.1.isPrefixOf_refl).1
+    have hsz : F.size ≤ K + 1 :=
+      size_le_of_exec_trunc (Q := P.residual G.trace G.memOf) hκ hF.1
+    rw [← Abs.res_eq hG] at hF
+    have hin := checkItems_complete hE hα' hκ hF
+    have hok : checkOK B abad f K (Abs.α G) F = true := List.all_eq_true.mp hall _ hin
+    unfold checkOK at hok
+    rw [hf G hG hα' F hreach hsz] at hok
+    refine ⟨fun h => ?_, fun h hb => ?_⟩
+    · rw [ite_eq_left_of_eq_true _ _ (eq_true h)] at hok
+      exact of_decide_eq_true hok
+    · have hne' : ¬ F.size = K + 1 := by omega
+      have hb' : abad (Abs.α (G.comp F)) = true := hb
+      rw [ite_eq_right_of_eq_false _ _ (eq_false hne'), hb'] at hok
+      cases hok
+
+/-- A `1`-inductive set contains the abstraction of every execution. -/
+theorem Abstraction.mem_of_kinductive_one (Abs : Abstraction P A') {Abad B : Set A'}
+    (hB : Abs.KInductive Abad B 1) {G : Graph} (hG : ExecSC P G) : Abs.α G ∈ B := by
+  obtain ⟨τ, -, hτ⟩ := greach_iff_msteps.mp (greach_iff.mpr hG)
+  induction τ generalizing G with
+  | nil =>
+    have : G = Graph.init P.mem := hτ
+    subst this
+    exact hB.1
+  | cons t τ ih =>
+    obtain ⟨G₁, h₁, hs⟩ := hτ
+    have hG₁ : ExecSC P G₁ :=
+      MSteps.execSC (P := P)
+        (⟨Graph.init_wf _, exec_init P, SC.cons_init _⟩ : ExecSC P (Graph.init P.mem)) h₁
+    have hα₁ := ih hG₁ h₁
+    obtain ⟨H, hH, hsz, rfl⟩ := msteps_decomp hG₁ (τ := [t]) ⟨G₁, rfl, hs⟩
+    exact (hB.2 G₁ hG₁ hα₁ H hH).1 hsz
+
+end KInd
 
 namespace Mono
 
@@ -270,15 +344,15 @@ theorem mono_safe_paper : Safe rw SC BadMono := by
     rw [mono_check]
 
 /-- "A wrong set is rejected" (ex:mono): without `(1,1,0)` the check fails.
-(That this set is not 2-inductive is the paper's remark; only the rejection
-is proved here.) -/
+(That this set is not 2-inductive is `mono_not_kinductive_wrong`.) -/
 theorem mono_reject_wrong :
     (Check exploreC rw [(0, false, false), (1, false, false)] abadM uM μM fM 2).1 = false := by
   decide +kernel
 
 /-- "A spurious failure at an unrealised value" (ex:mono): with `(0,1,0)`
-added, the check fails. (The paper notes that this set is 2-inductive; that
-is not proved here.) -/
+added, the check fails. (The set is 2-inductive,
+`mono_kinductive_unrealised`: the rejection is the incompleteness of
+rem:scope (ii).) -/
 theorem mono_reject_unrealised :
     (Check exploreC rw ((0, true, false) :: BM) abadM uM μM fM 2).1 = false := by
   decide +kernel
@@ -293,6 +367,111 @@ theorem rw_opReach_finite : {c | OpReach rw c}.Finite := by
     refine Quotient.inductionOn₂ s s' (fun u u' => ?_)
     exact St.mk_eq_mk.mpr (fun _ => rfl)
   exact Finite.of_subsingleton
+
+/-! ### The claims of ex:mono as statements about `KInductive` and `Realised`
+
+`absM.KInductive` is def:kinductive and `absM.Realised` is def:abstraction
+(`Induction/KInductive.lean`); `Abad = {(m, σ, 1)}` is `{a | abadM a = true}`
+and a list `B` is read as the set `{a | a ∈ B}`. -/
+
+theorem absM_init : absM.α (Graph.init rw.mem) = ((0, false, false) : A) := by
+  change (((Graph.init rw.mem).memOf 0, seenL ((Graph.init rw.mem).trace 1),
+    badL ((Graph.init rw.mem).trace 1)) : A) = _
+  rw [Graph.trace_init]
+  decide
+
+/-- If every truncation budget is at most the explorer bound `n`, every graph
+listed by the explorer for the truncation is an execution of `P^rw`. -/
+theorem execSC_of_explore {κ : Tid → ℕ} {n : ℕ} (hκ : ∀ t, κ t ≤ n) {F : Graph}
+    (hF : F ∈ exploreC (rw.trunc κ) n) : ExecSC rw F := by
+  obtain ⟨⟨hW, hE, hc⟩, -⟩ := exploreC_sound _ n (Program.trunc_bounded hκ) F hF
+  exact ⟨hW, ((Program.exec_trunc_iff hW κ).mp hE).1, hc⟩
+
+/-- On executions, `α` is computed by `traceC`. -/
+theorem absM_α_eq {F : Graph} (hF : ExecSC rw F) :
+    absM.α F = ((F.memOf 0, seenL (traceC F), badL (traceC F)) : A) := by
+  change ((F.memOf 0, seenL (F.trace 1), badL (F.trace 1)) : A) = _
+  rw [traceC_eq (fun _ _ => rfl) hF.1 hF.2.1]
+
+/-- ex:mono: "All three elements of `B` are realised: by `G_init`, `val(W)` and
+`val(WR)`." The witnesses: the initial graph; the full execution of `P^rw`
+truncated to one write and no read; the full execution of `P^rw` truncated to
+one event per thread whose read returns `1` (it is `val(WR)`). -/
+theorem mono_realised : ∀ b ∈ BM, absM.Realised b := by
+  intro b hb
+  simp only [BM, List.mem_cons, List.mem_nil_iff, or_false] at hb
+  rcases hb with rfl | rfl | rfl
+  · exact ⟨Graph.init rw.mem, ⟨Graph.init_wf _, Program.exec_init rw, SC.cons_init _⟩, absM_init⟩
+  · obtain ⟨F, hF, hb⟩ : ∃ F ∈ exploreC (rw.trunc (fun t => if t = 0 then 1 else 0)) 1,
+        ((F.memOf 0, seenL (traceC F), badL (traceC F)) : A) = (1, false, false) := by
+      decide +kernel
+    have hE := execSC_of_explore (fun t => by split <;> omega) hF
+    exact ⟨F, hE, (absM_α_eq hE).trans hb⟩
+  · obtain ⟨F, hF, hb⟩ : ∃ F ∈ exploreC (rw.trunc (fun _ => 1)) 1,
+        ((F.memOf 0, seenL (traceC F), badL (traceC F)) : A) = (1, true, false) := by
+      decide +kernel
+    have hE := execSC_of_explore (fun _ => le_refl 1) hF
+    exact ⟨F, hE, (absM_α_eq hE).trans hb⟩
+
+/-- ex:mono: "`B ≔ {(0,0,0),(1,0,0),(1,1,0)}` is `2`-inductive", from the
+accepting run of `Check` (`mono_check`). -/
+theorem mono_kinductive : absM.KInductive {a | abadM a = true} {a | a ∈ BM} 2 :=
+  kinductive_of_check exploreC_complete absM (by decide) absM_determines badMono_extClosed
+    (by rw [absM_init]; decide) (by decide) fM (fun G hG _ H hH _ => fM_eq hG hH)
+    (by
+      change (Check exploreC rw BM abadM uM μM fM 2).1 = true
+      rw [mono_check])
+
+/-- `B` is also `1`-inductive (a `Check` run for `K = 1`, by evaluation in the
+kernel). Not a claim of the paper; used for `mono_reach_mem`. -/
+theorem mono_kinductive_one : absM.KInductive {a | abadM a = true} {a | a ∈ BM} 1 :=
+  kinductive_of_check exploreC_complete absM (by decide) absM_determines badMono_extClosed
+    (by rw [absM_init]; decide) (by decide) fM (fun G hG _ H hH _ => fM_eq hG hH)
+    (by decide +kernel)
+
+/-- Every execution of `P^rw` has its abstraction in `B`. -/
+theorem mono_reach_mem {G : Graph} (hG : ExecSC rw G) : absM.α G ∈ BM :=
+  absM.mem_of_kinductive_one mono_kinductive_one hG
+
+/-- ex:mono: "`(0,1,0)` is not realised". -/
+theorem mono_not_realised : ¬ absM.Realised ((0, true, false) : A) := by
+  rintro ⟨G, hG, hα⟩
+  have h := mono_reach_mem hG
+  rw [hα] at h
+  exact absurd h (by decide)
+
+/-- ex:mono, "A wrong set is rejected": "`B'' ≔ {(0,0,0),(1,0,0)}` is not
+`2`-inductive: `b = (0,0,0)` is realised and `b ⊙ val_0(WR) = (1,1,0) ∉ B''`,
+so (K2) fails." The fragment: an execution of `P^rw` with two events (from
+the explorer, truncated to one event per thread) whose read returns `1`; by
+prop:compose (2) it is `G_init ⊙ H` with `H` of size `3` reachable in the
+residual program of `G_init`. -/
+theorem mono_not_kinductive_wrong :
+    ¬ absM.KInductive {a | abadM a = true}
+      {a | a ∈ ([(0, false, false), (1, false, false)] : List A)} 2 := by
+  intro hB
+  obtain ⟨F, hF, hb, hcard⟩ : ∃ F ∈ exploreC (rw.trunc (fun _ => 1)) 1,
+      ((F.memOf 0, seenL (traceC F), badL (traceC F)) : A) = (1, true, false) ∧
+        F.events.card = 2 := by
+    decide +kernel
+  have hE := execSC_of_explore (fun _ => le_refl 1) hF
+  obtain ⟨τ, hlen, hτ⟩ := greach_iff_msteps.mp (greach_iff.mpr hE)
+  have h0 : ExecSC rw (Graph.init rw.mem) := ⟨Graph.init_wf _, Program.exec_init rw, SC.cons_init _⟩
+  obtain ⟨H, hH, hsz, hFH⟩ := msteps_decomp h0 hτ
+  have hin := (hB.2 _ h0 (by rw [absM_init]; decide) H hH).1 (by omega)
+  rw [← hFH, absM_α_eq hE, hb] at hin
+  exact absurd hin (by decide)
+
+/-- ex:mono, "A spurious failure at an unrealised value" and rem:scope (ii):
+"`B' ≔ B ∪ {(0,1,0)}` is `2`-inductive, because `(0,1,0)` is not realised".
+The proof uses `mono_reach_mem` (no execution has the abstraction
+`(0,1,0)`, `mono_not_realised`) and `mono_kinductive`. -/
+theorem mono_kinductive_unrealised :
+    absM.KInductive {a | abadM a = true} {a | a ∈ ((0, true, false) :: BM)} 2 := by
+  obtain ⟨h1, h2⟩ := mono_kinductive
+  refine ⟨List.mem_cons_of_mem _ h1, fun G hG _ H hH => ?_⟩
+  obtain ⟨hk2, hk3⟩ := h2 G hG (mono_reach_mem hG) H hH
+  exact ⟨fun hsz => List.mem_cons_of_mem _ (hk2 hsz), hk3⟩
 
 set_option linter.hashCommand false
 
