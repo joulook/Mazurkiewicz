@@ -18,7 +18,9 @@ How the text is read here.
   are rendered by a total Lean function to finite lists; that it can be run
   is a property of a particular enumerator and of its inputs (`exploreC` is
   computable). (The paper's enumerator gets only `Q`;
-  lem:exhaustive, an enumerator that needs no bound, is not formalised.)
+  lem:exhaustive, an enumerator that needs no bound, is in
+  `Induction/Decide/Exhaustive.lean`: `exhaustive`, `exhaustive_spec`, for
+  plain programs under SC, stated per program and not with this type.)
 * prop:trust-enum: `exploreC` of the port is a complete, sound and optimal
   enumerator (`exploreC_complete`, `exploreC_sound`, `exploreC_optimal`).
   This is a theorem about the port's transcription of Algorithm 1 of TruSt
