@@ -14,7 +14,8 @@ import Mazurkiewicz.Induction.ErrGraph
 * lem:errenc (3): `ExecE.dTail`, `exec_enc_dHatTail`, `execE_iff`.
 * lem:errenc (4): `fullE_iff`, `fullESC_iff`, `fullSC_enc`.
 * cor:errenc: `encEnum` with `encEnum_complete`, `encEnum_sound`,
-  `encEnum_optimal` (the last for a sound enumerator).
+  `encEnum_optimal` (the last for a sound enumerator; `Induction/ErrEncOpt.lean` proves
+  it from well-formed outputs, `encEnum_optimal_wf`).
 * The remark after cor:errenc: `safeE_iff`, `safeE_badErr_iff`,
   `badMark_extClosed`, `check_sound_err`. `Check` runs on the plain program
   `Q̂`; `Bad_err`-safety of `Q` is transferred from it.

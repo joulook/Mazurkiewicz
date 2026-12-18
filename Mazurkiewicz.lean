@@ -62,6 +62,7 @@ import Mazurkiewicz.Induction.ErrInterleave
 import Mazurkiewicz.Induction.ErrCheck
 import Mazurkiewicz.Induction.ErrCheckTransfer
 import Mazurkiewicz.Induction.ErrCheckSound
+import Mazurkiewicz.Induction.ErrEncOpt
 import Mazurkiewicz.Induction.MP.Defs
 import Mazurkiewicz.Induction.MP.Steps
 import Mazurkiewicz.Induction.MP.StepsBase
