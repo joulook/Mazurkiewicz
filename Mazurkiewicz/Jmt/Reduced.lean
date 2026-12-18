@@ -17,6 +17,14 @@ happens-before and synchronizes-with. Taking for `Ex'` the executions with
 the synchronization order restricted to the volatile accesses, the statement
 says that an execution is valid iff its restriction is.
 
+The same statement is used for monitors. There `Ex'` are the executions whose
+synchronization order is restricted to the volatile accesses and the
+outermost lock events. A lock key does not determine whether its event is
+outermost, so the two programs are not related by a set of keys; the
+statement only needs `Jmt.SyncSet` for each of them, with the keys of all
+synchronization actions (monitor events included) as the set. The order
+facts on monitor events are in `Mazurkiewicz/Jmt/Monitor.lean`.
+
 Main statements: `Jmt.Valid'.of_eqButSo`, `Jmt.valid_iff_of_eqButSo`.
 -/
 
