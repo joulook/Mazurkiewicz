@@ -52,6 +52,8 @@ import Mazurkiewicz.Induction.Decide.Exhaustive
 import Mazurkiewicz.Induction.Decide.ErrDecide
 import Mazurkiewicz.Induction.Decide.Obligations
 import Mazurkiewicz.Induction.Remarks
+import Mazurkiewicz.Induction.Decide.Terms
+import Mazurkiewicz.Induction.RWExample
 import Mazurkiewicz.Induction.MP.Defs
 import Mazurkiewicz.Induction.MP.Steps
 import Mazurkiewicz.Induction.MP.StepsBase
