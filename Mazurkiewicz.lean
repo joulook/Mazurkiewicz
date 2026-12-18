@@ -59,6 +59,9 @@ import Mazurkiewicz.Induction.RoundsExample
 import Mazurkiewicz.Induction.TreeAutomata
 import Mazurkiewicz.Induction.Readings
 import Mazurkiewicz.Induction.ErrInterleave
+import Mazurkiewicz.Induction.ErrCheck
+import Mazurkiewicz.Induction.ErrCheckTransfer
+import Mazurkiewicz.Induction.ErrCheckSound
 import Mazurkiewicz.Induction.MP.Defs
 import Mazurkiewicz.Induction.MP.Steps
 import Mazurkiewicz.Induction.MP.StepsBase
