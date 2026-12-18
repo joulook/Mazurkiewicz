@@ -14,7 +14,9 @@ for simple programs.
   whose next action there is an error get their error event back.
 * cor:op (2), for the encoding: `safeE_badErr_iff_opReach_enc`, with the
   helper `enc_step_eq_mark_iff`. It is stated on the configurations of `Q̂`,
-  where the error step writes the marker.
+  where the error step writes the marker. cor:op (2) as printed, on
+  configurations with an error row, is `safeE_badErr_iff_sOpReach` in
+  `ErrInterleave.lean`.
 -/
 
 namespace Trust
@@ -32,14 +34,14 @@ private def plainAct : SAct → Option Act
   | .err => none
 
 /-- `Q` with its error actions removed. -/
-private def plainOf (Q : SProgram) : Program where
+def plainOf (Q : SProgram) : Program where
   threads := Q.threads
   threads_nodup := Q.threads_nodup
   step := fun t u => (Q.step t u).bind plainAct
   mem := Q.mem
   step_none := fun t ht => by simp [Q.step_none t ht]
 
-private theorem plainOf_step_eq_some {t : Tid} {u : List (Option Val)} {a : Act} :
+theorem plainOf_step_eq_some {t : Tid} {u : List (Option Val)} {a : Act} :
     (plainOf Q).step t u = some a ↔ Q.step t u = some (SAct.ofAct a) := by
   change (Q.step t u).bind plainAct = _ ↔ _
   cases h : Q.step t u with
@@ -164,9 +166,9 @@ reachable configuration enables an error. It is stated on the configurations
 of the encoded program `Q̂`, where the error step of `t` is the write of `v_e`
 to the marker `λ_t` (and so may change the memory at `λ_t`), whereas the
 error step of the paper leaves the memory unchanged. Under `NoMark` the
-local states of `Q̂_t` and `Q_t` coincide. An interleaving semantics with an
-error row is not defined in this library, so this is the only form of
-cor:op (2) proved. -/
+local states of `Q̂_t` and `Q_t` coincide. cor:op (2) as printed, with an
+error row that leaves the memory unchanged, is `safeE_badErr_iff_sOpReach`
+in `ErrInterleave.lean`. -/
 theorem safeE_badErr_iff_opReach_enc (hQ : Q.NoMark m) :
     Q.SafeE BadErr ↔
       ∀ c, OpReach (Q.enc m) c → ∀ t, (c.1 t).act ≠ some (Act.write (m.lam t) m.ve) := by
