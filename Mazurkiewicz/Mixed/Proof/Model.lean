@@ -477,8 +477,6 @@ structure SchedSel (M : ModelX Q) (P : Program Q) (pend : Graph Q → Ev Q → P
   pend_avail : ∀ G w, pend G w → w ∈ M.availM P G
   /-- if some write must go first, such a write is chosen -/
   pend_first : ∀ G, (∃ w, pend G w) → ∃ w, pend G w ∧ next G = some w
-  /-- otherwise the first usable event is chosen -/
-  else_first : ∀ G, (¬ ∃ w, pend G w) → next G = M.nextP P G
 
 section Sched
 
@@ -493,7 +491,6 @@ theorem schedSel_nextP (M : ModelX Q) (R : Program Q) :
   pend_write _ _ h := h.elim
   pend_avail _ _ h := h.elim
   pend_first _ h := by obtain ⟨_, h⟩ := h; exact h.elim
-  else_first _ _ := rfl
 
 /-- Freshness and program agreement of the chosen event. -/
 theorem SchedSel.nextEv_of_next (hS : SchedSel M R pend next) {G : Graph Q} {e : Ev Q}

@@ -122,12 +122,6 @@ theorem schedSel_nextE :
       unfold ModelX.nextE
       rw [hm]
       rfl
-  else_first G h := by
-    cases hm : P.mates G with
-    | nil => exact nextE_of_mates_nil hm
-    | cons w l =>
-      obtain ⟨r, hr⟩ := mem_mates.mp (hm ▸ List.mem_cons_self : w ∈ P.mates G)
-      exact absurd ⟨w, r, hr⟩ h
 
 end Mates
 
