@@ -19,9 +19,9 @@ How the text is read here.
   both sides of thm:full-prefix still speak of the residual on the traces of
   `G` and of the total composition, and are equivalent).
 * `Q` is the residual program `P.residual G.trace G.memOf`.
-* lem:compose-mono is stated with the hypothesis that `G ⊙ F` is well-formed
-  (which holds when `F` is consistent with `F.mem = mem_G`, by
-  lem:compose-graph); no hypothesis on memories is needed.
+* lem:compose-mono is stated for well-formed `G` and `F`; `G ⊙ F` is then
+  well-formed (`Graph.comp_wf`). The hypothesis `F.mem = mem_G` of the paper
+  is not needed: well-formedness and prefixes do not look at values.
 * The direction (⇐) of both theorems needs `P.threads ≠ []` (prop:cover (1)).
 -/
 
@@ -35,9 +35,11 @@ def ExtClosed (P : Program) (Bad : Set Graph) : Prop :=
 
 /-! ### lem:compose-mono -/
 
-/-- lem:compose-mono: composition is monotone in the fragment. -/
+/-- lem:compose-mono (read and write labels): composition is monotone in the
+fragment. -/
 theorem Graph.comp_isPrefixOf_comp {G H F : Graph} (hG : G.Wf) (hF : F.Wf)
-    (hGF : (G.comp F).Wf) (h : H.IsPrefixOf F) : (G.comp H).IsPrefixOf (G.comp F) := by
+    (h : H.IsPrefixOf F) : (G.comp H).IsPrefixOf (G.comp F) := by
+  have hGF : (G.comp F).Wf := Graph.comp_wf hG hF
   obtain ⟨sH, hcl, rfl⟩ := h
   let s : Finset TEv := G.events ∪ (F.events ∩ sH).image G.emb
   have hs_sub : s ⊆ (G.comp F).events := by
@@ -221,7 +223,7 @@ theorem Abstraction.stepOK_iff_full (hne : P.threads ≠ []) {Bad : Set Graph} {
     have hGH := greach_iff.mp (greach_comp hG hHr).1
     have hGF := greach_iff.mp (greach_comp hG hFr).1
     have hbadH : G.comp H ∈ Bad := (hdet _ hGH).mpr hbad
-    have hpre := Graph.comp_isPrefixOf_comp hG.1 hF.1.1 hGF.1 hp
+    have hpre := Graph.comp_isPrefixOf_comp hG.1 hF.1.1 hp
     have hbadF : Abs.α (G.comp F) ∈ Abad := (hdet _ hGF).mp (hext _ _ hGH hGF hbadH hpre)
     by_cases hle : F.size ≤ K
     · exact (h κ hκ F hF).2 hle hbadF

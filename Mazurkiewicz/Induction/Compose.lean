@@ -14,18 +14,19 @@ How the text is read here.
   coherence order of a location is that of `G` followed by that of `H`. The
   definition is total: it does not look at `H.mem`, and gives no source to a
   shifted event without source.
-* lem:compose-graph is stated for a well-formed `G` and a well-formed,
-  SC-consistent `H` with `H.mem = mem_G`. The paper states it for every graph
-  `H`; all its uses are for consistent `H`. With consistency the lemma is
-  proved by induction along maximal extensions of `H`
-  (`Graph.sc_induction`), from the equations `comp_init` and `comp_addMax`,
-  instead of a direct verification of the conditions of def:graph.
+* lem:compose-graph is stated, as in the paper, for well-formed graphs `G`
+  and `H` with `H.mem = mem_G`, and proved by a direct verification of the
+  conditions of def:graph (`comp_wf`, which does not use the memory
+  condition) and of the returned values (`comp_ret_old`, `comp_ret_emb`).
 * prop:compose and cor:compose are for `P' = P.residual G.trace G.memOf`,
   the program `P_{h(G)}`.
 * cor:compose (2), "obtained from `G` by `m` maximal steps": `MSteps P τ G G'`
   with `τ.length = m`.
-* lem:compose-graph (1) also states that single returned values are kept;
-  only the resulting equation on traces is exported.
+* lem:compose-graph is covered by several lemmas: `comp_facts` bundles the
+  graph conditions, the traces, the last writes and the memory; the returned
+  values of single events are `comp_ret_old` and `comp_ret_emb`;
+  `G ⊙ G₀ = G` is `comp_init`. All are for graphs with read and write labels
+  only (the paper also allows choice, block and error labels here).
 * prop:compose (1) assumes `H ∈ Exec_SC(P')`, and (2) assumes
   `G ⊙ H ∈ Exec_SC(P)`; here each follows from the given maximal step.
 -/
@@ -168,6 +169,193 @@ theorem comp_cnt {G : Graph} (hG : G.Wf) (H : Graph) (t : Tid) :
     intro q hq hq'
     obtain ⟨r, -, rfl⟩ := Finset.mem_image.mp (Finset.mem_filter.mp hq').1
     exact emb_not_mem hG r (Finset.mem_filter.mp hq).1
+
+/-! ### lem:compose-graph, directly from def:compose -/
+
+theorem mem_comp_events {G H : Graph} {q : TEv} :
+    q ∈ (G.comp H).events ↔ q ∈ G.events ∨ ∃ r ∈ H.events, G.emb r = q := by
+  change q ∈ G.events ∪ H.events.image G.emb ↔ _
+  rw [Finset.mem_union, Finset.mem_image]
+
+theorem mem_comp_of_mem {G H : Graph} {q : TEv} (hq : q ∈ G.events) :
+    q ∈ (G.comp H).events :=
+  mem_comp_events.mpr (Or.inl hq)
+
+theorem emb_mem_comp {G H : Graph} {r : TEv} (hr : r ∈ H.events) :
+    G.emb r ∈ (G.comp H).events :=
+  mem_comp_events.mpr (Or.inr ⟨r, hr, rfl⟩)
+
+/-- lem:compose-graph: `G ⊙ H` is a graph. Only the well-formedness of `G`
+and `H` is used, neither a memory condition nor consistency. -/
+theorem comp_wf {G H : Graph} (hG : G.Wf) (hH : H.Wf) : (G.comp H).Wf where
+  idx_inj := by
+    intro e he e' he' ht hi
+    rcases mem_comp_events.mp he with he | ⟨r, hr, rfl⟩ <;>
+      rcases mem_comp_events.mp he' with he' | ⟨r', hr', rfl⟩
+    · exact hG.idx_inj e he e' he' ht hi
+    · have h1 := hG.idx_lt_cnt he
+      have h2 := G.cnt_le_emb_idx r'
+      rw [ht, hi] at h1
+      omega
+    · have h1 := hG.idx_lt_cnt he'
+      have h2 := G.cnt_le_emb_idx r
+      rw [← ht, ← hi] at h1
+      omega
+    · have ht' : r.tid = r'.tid := ht
+      have hi' : G.cnt r.tid + r.idx = G.cnt r'.tid + r'.idx := hi
+      rw [ht'] at hi'
+      rw [hH.idx_inj r hr r' hr' ht' (Nat.add_left_cancel hi')]
+  idx_contig := by
+    intro e he i hi
+    rcases mem_comp_events.mp he with he | ⟨r, hr, rfl⟩
+    · obtain ⟨e', he', ht, hi'⟩ := hG.idx_contig e he i hi
+      exact ⟨e', mem_comp_of_mem he', ht, hi'⟩
+    · have hi' : i < G.cnt r.tid + r.idx := hi
+      by_cases hlt : i < G.cnt r.tid
+      · obtain ⟨e', he', ht, hie⟩ := (hG.exists_idx_iff r.tid i).mpr hlt
+        exact ⟨e', mem_comp_of_mem he', ht, hie⟩
+      · obtain ⟨r', hr', ht, hie⟩ := hH.idx_contig r hr (i - G.cnt r.tid) (by omega)
+        refine ⟨G.emb r', emb_mem_comp hr', ht, ?_⟩
+        change G.cnt r'.tid + r'.idx = i
+        rw [ht, hie]
+        omega
+  rf_read := by
+    intro e he x hx
+    rcases mem_comp_events.mp he with he | ⟨r, hr, rfl⟩
+    · obtain ⟨w, hw, hwx⟩ := hG.rf_read e he x hx
+      exact ⟨w, by rw [comp_rf_old he]; exact hw,
+        IsWriteTo.mono (fun q hq => mem_comp_of_mem hq) hwx⟩
+    · have hx' : r.act = .read x := hx
+      have hloc : r.loc = x := by simp [TEv.loc, hx', Act.loc]
+      obtain ⟨w, hw, hwx⟩ := hH.rf_read r hr x hx'
+      refine ⟨G.embSrc x w, by simp [comp_rf_emb hG hr, hw, hloc], ?_⟩
+      cases w with
+      | init =>
+        exact IsWriteTo.mono (fun q hq => mem_comp_of_mem hq) (maxWrite_isWriteTo hG x)
+      | th w => exact ⟨emb_mem_comp hwx.1, hwx.2⟩
+  rf_none := by
+    intro q hq
+    rcases comp_rf_cases (G := G) q with h | ⟨h1, r, rfl⟩ | ⟨h1, h2⟩
+    · rw [comp_rf_old h]
+      rcases hq with hq | hq
+      · exact (hq (mem_comp_of_mem h)).elim
+      · exact hG.rf_none q (Or.inr hq)
+    · by_cases hr : r ∈ H.events
+      · rw [comp_rf_emb hG hr]
+        rcases hq with hq | hq
+        · exact (hq (emb_mem_comp hr)).elim
+        · simp [hH.rf_none r (Or.inr hq)]
+      · exact comp_rf_none h1 (fun h => hr (by rw [← G.unemb_emb r]; exact h.1))
+    · exact comp_rf_none h1 (fun h => h2 h.2)
+  co_mem := by
+    intro x q
+    change q ∈ G.co x ++ (H.co x).map G.emb ↔ _
+    rw [List.mem_append, List.mem_map, mem_comp_events]
+    constructor
+    · rintro (h | ⟨r, hr, rfl⟩)
+      · obtain ⟨h1, h2⟩ := (hG.co_mem x q).mp h
+        exact ⟨Or.inl h1, h2⟩
+      · obtain ⟨h1, h2⟩ := (hH.co_mem x r).mp hr
+        exact ⟨Or.inr ⟨r, h1, rfl⟩, h2⟩
+    · rintro ⟨h | ⟨r, hr, rfl⟩, v, hv⟩
+      · exact Or.inl ((hG.co_mem x q).mpr ⟨h, v, hv⟩)
+      · exact Or.inr ⟨r, (hH.co_mem x r).mpr ⟨hr, v, hv⟩, rfl⟩
+  co_nodup := by
+    intro x
+    change (G.co x ++ (H.co x).map G.emb).Nodup
+    refine List.Nodup.append (hG.co_nodup x) ((hH.co_nodup x).map G.emb_injective) ?_
+    intro a ha hb
+    obtain ⟨r, -, rfl⟩ := List.mem_map.mp hb
+    exact emb_not_mem hG r ((hG.co_mem x _).mp ha).1
+
+/-- The values given by `G ⊙ H` are those given by `G`: they depend on the
+initial memory and on the labels only. -/
+theorem comp_valAt (G H : Graph) (x : Loc) : (G.comp H).valAt x = G.valAt x := by
+  funext w
+  cases w <;> rfl
+
+/-- The value of an embedded source (def:compose, `emb_l`), when
+`H.mem = mem_G`. -/
+theorem valAt_embSrc {G H : Graph} (hμ : H.mem = G.memOf) (x : Loc) (w : Ev) :
+    G.valAt x (G.embSrc x w) = H.valAt x w := by
+  cases w with
+  | init =>
+    change G.memOf x = H.mem x
+    rw [hμ]
+  | th w => rfl
+
+/-- lem:compose-graph (1): the returned values of the events of `G`. -/
+theorem comp_ret_old {G H : Graph} {e : TEv} (he : e ∈ G.events) :
+    (G.comp H).ret e = G.ret e := by
+  cases hx : e.act with
+  | read x => simp only [ret, hx, comp_rf_old he, comp_valAt]
+  | write _ _ => simp only [ret, hx]
+
+/-- lem:compose-graph (1): the returned values of the shifted events of `H`. -/
+theorem comp_ret_emb {G H : Graph} (hG : G.Wf) (hμ : H.mem = G.memOf) {e : TEv}
+    (he : e ∈ H.events) : (G.comp H).ret (G.emb e) = H.ret e := by
+  cases hx : e.act with
+  | read x =>
+    have hx' : (G.emb e).act = .read x := hx
+    have hloc : e.loc = x := by simp [TEv.loc, hx, Act.loc]
+    have hf : G.valAt x ∘ G.embSrc x = H.valAt x := funext (valAt_embSrc hμ x)
+    simp only [ret, hx, hx', comp_rf_emb hG he, comp_valAt, hloc, Option.map_map, hf]
+  | write _ _ =>
+    have hx' : (G.emb e).act = .write _ _ := hx
+    simp only [ret, hx, hx']
+
+theorem evAt_eq_none_of_cnt_le {K : Graph} (hK : K.Wf) {t : Tid} {i : ℕ}
+    (hi : K.cnt t ≤ i) : K.evAt t i = none := by
+  cases h : K.evAt t i with
+  | none => rfl
+  | some q =>
+    obtain ⟨hq, rfl, rfl⟩ := evAt_eq_some_iff_spec h
+    exact absurd (hK.idx_lt_cnt hq) (Nat.not_lt.mpr hi)
+
+theorem comp_evAt_old {G H : Graph} (hG : G.Wf) (hH : H.Wf) {t : Tid} {i : ℕ}
+    (hi : i < G.cnt t) : (G.comp H).evAt t i = G.evAt t i := by
+  obtain ⟨e, he, ht, hie⟩ := (hG.exists_idx_iff t i).mpr hi
+  rw [evAt_eq_some_of_inj' (comp_wf hG hH).idx_inj (mem_comp_of_mem he) ht hie,
+    evAt_eq_some_of_inj' hG.idx_inj he ht hie]
+
+theorem comp_evAt_emb {G H : Graph} (hG : G.Wf) (hH : H.Wf) (t : Tid) (i : ℕ) :
+    (G.comp H).evAt t (G.cnt t + i) = (H.evAt t i).map G.emb := by
+  have hGH := comp_wf hG hH
+  by_cases hi : i < H.cnt t
+  · obtain ⟨r, hr, ht, hir⟩ := (hH.exists_idx_iff t i).mpr hi
+    have hidx : (G.emb r).idx = G.cnt t + i := by
+      change G.cnt r.tid + r.idx = G.cnt t + i
+      rw [ht, hir]
+    rw [evAt_eq_some_of_inj' hH.idx_inj hr ht hir,
+      evAt_eq_some_of_inj' hGH.idx_inj (emb_mem_comp hr) ht hidx]
+    rfl
+  · rw [evAt_eq_none_of_cnt_le hH (Nat.not_lt.mp hi),
+      evAt_eq_none_of_cnt_le hGH (by rw [comp_cnt hG]; omega)]
+    rfl
+
+/-- lem:compose-graph (1): the traces of `G ⊙ H`. -/
+theorem comp_trace {G H : Graph} (hG : G.Wf) (hH : H.Wf) (hμ : H.mem = G.memOf) (t : Tid) :
+    (G.comp H).trace t = G.trace t ++ H.trace t := by
+  unfold trace traceBefore
+  rw [comp_cnt hG, List.range_add, List.map_append, List.map_map]
+  congr 1
+  · refine List.map_congr_left (fun j hj => ?_)
+    rw [comp_evAt_old hG hH (List.mem_range.mp hj)]
+    cases h : G.evAt t j with
+    | none => rfl
+    | some e => exact comp_ret_old (evAt_eq_some_iff_spec h).1
+  · refine List.map_congr_left (fun i _ => ?_)
+    change ((G.comp H).evAt t (G.cnt t + i)).bind (G.comp H).ret = (H.evAt t i).bind H.ret
+    rw [comp_evAt_emb hG hH]
+    cases h : H.evAt t i with
+    | none => rfl
+    | some r => exact comp_ret_emb hG hμ (evAt_eq_some_iff_spec h).1
+
+/-- lem:compose-graph (2): the memory of `G ⊙ H`. -/
+theorem comp_memOf {G H : Graph} (hμ : H.mem = G.memOf) : (G.comp H).memOf = H.memOf := by
+  funext x
+  change (G.comp H).valAt x ((G.comp H).maxWrite x) = H.valAt x (H.maxWrite x)
+  rw [comp_maxWrite, comp_valAt, valAt_embSrc hμ]
 
 /-! ### Maximal extensions, without a program -/
 
@@ -335,54 +523,17 @@ theorem comp_addMax {G H : Graph} (hG : G.Wf) (hH : H.Wf) (hGH : (G.comp H).Wf) 
       · simp only [hy, ↓reduceIte]
         rfl
 
-/-- lem:compose-graph: `G ⊙ H` is an execution graph with the initial memory
-of `G`; (1) its traces; (2) its last writes and its memory. -/
-theorem comp_facts {G H : Graph} (hG : G.Wf) (hH : H.Wf) (hc : SC.cons H)
-    (hμ : H.mem = G.memOf) :
+/-- lem:compose-graph (read and write labels): `G ⊙ H` is an execution graph
+with the initial memory of `G`; (1) its traces; (2) its last writes and its
+memory. Returned values of single events: `comp_ret_old`, `comp_ret_emb`;
+`G ⊙ G₀ = G`: `comp_init`. -/
+theorem comp_facts {G H : Graph} (hG : G.Wf) (hH : H.Wf) (hμ : H.mem = G.memOf) :
     (G.comp H).Wf ∧ (G.comp H).mem = G.mem ∧
       (∀ t, (G.comp H).cnt t = G.cnt t + H.cnt t) ∧
       (∀ t, (G.comp H).trace t = G.trace t ++ H.trace t) ∧
       (∀ x, (G.comp H).maxWrite x = G.embSrc x (H.maxWrite x)) ∧
-      (G.comp H).memOf = H.memOf := by
-  have key : (G.comp H).Wf ∧ (∀ t, (G.comp H).trace t = G.trace t ++ H.trace t) ∧
-      (G.comp H).memOf = H.memOf := by
-    refine sc_induction (motive := fun H => (G.comp H).Wf ∧
-      (∀ t, (G.comp H).trace t = G.trace t ++ H.trace t) ∧ (G.comp H).memOf = H.memOf)
-      G.memOf ?_ ?_ hH hc hμ
-    · rw [comp_init hG]
-      exact ⟨hG, fun t => by rw [trace_init, List.append_nil], rfl⟩
-    · rintro H e hH - - hidx - - ⟨ihW, ihT, ihM⟩
-      have hidx' : (G.emb e).idx = (G.comp H).cnt (G.emb e).tid := by
-        rw [comp_cnt hG]
-        change G.cnt e.tid + e.idx = G.cnt e.tid + H.cnt e.tid
-        rw [hidx]
-      rw [comp_addMax hG hH ihW hidx]
-      refine ⟨ihW.addMax hidx', ?_, ?_⟩
-      · intro t
-        cases hact : e.act with
-        | read x =>
-          have hact' : (G.emb e).act = .read x := hact
-          rw [trace_addMax_read ihW hidx' hact' t, trace_addMax_read hH hidx hact t, ihT, ihM]
-          change (if t = e.tid then _ else _) = _
-          by_cases ht : t = e.tid
-          · simp only [ht, ↓reduceIte, List.append_assoc]
-          · simp only [ht, ↓reduceIte]
-        | write x v =>
-          have hw : e.IsWrite := by simp [TEv.IsWrite, hact, Act.IsWrite]
-          have hw' : (G.emb e).IsWrite := hw
-          rw [trace_addMax_write ihW hidx' hw' t, trace_addMax_write hH hidx hw t, ihT]
-          change (if t = e.tid then _ else _) = _
-          by_cases ht : t = e.tid
-          · simp only [ht, ↓reduceIte, List.append_assoc]
-          · simp only [ht, ↓reduceIte]
-      · cases hact : e.act with
-        | read x =>
-          have hact' : (G.emb e).act = .read x := hact
-          rw [memOf_addMax_read hact', memOf_addMax_read hact, ihM]
-        | write x v =>
-          have hact' : (G.emb e).act = .write x v := hact
-          rw [memOf_addMax_write ihW hact', memOf_addMax_write hH hact, ihM]
-  exact ⟨key.1, rfl, comp_cnt hG H, key.2.1, comp_maxWrite G H, key.2.2⟩
+      (G.comp H).memOf = H.memOf :=
+  ⟨comp_wf hG hH, rfl, comp_cnt hG H, comp_trace hG hH hμ, comp_maxWrite G H, comp_memOf hμ⟩
 
 end Graph
 
@@ -392,8 +543,8 @@ variable {P : Program}
 theorem MStep.comp {G H H' : Graph} {t : Tid} (hG : ExecSC P G)
     (hGH : ExecSC P (G.comp H)) (h : MStep (P.residual G.trace G.memOf) t H H') :
     MStep P t (G.comp H) (G.comp H') := by
-  obtain ⟨⟨hHW, hHE, hHc⟩, e, hav, ht, rfl⟩ := mstep_iff.mp h
-  obtain ⟨hW, -, hcnt, htr, -, -⟩ := Graph.comp_facts hG.1 hHW hHc hHE.1
+  obtain ⟨⟨hHW, hHE, -⟩, e, hav, ht, rfl⟩ := mstep_iff.mp h
+  obtain ⟨hW, -, hcnt, htr, -, -⟩ := Graph.comp_facts hG.1 hHW hHE.1
   obtain ⟨h1, h2, h3⟩ := mem_avail_iff.mp hav
   have h1' : e.tid ∈ P.threads := h1
   have h3' : (if e.tid ∈ P.threads then P.step e.tid (G.trace e.tid ++ H.trace e.tid)
@@ -413,7 +564,7 @@ theorem mstep_comp_inv {G H G' : Graph} {t : Tid} (hG : ExecSC P G)
     (hH : ExecSC (P.residual G.trace G.memOf) H) (h : MStep P t (G.comp H) G') :
     ∃ H', MStep (P.residual G.trace G.memOf) t H H' ∧ G' = G.comp H' := by
   obtain ⟨-, ⟨t', i', a'⟩, hav', ht, rfl⟩ := mstep_iff.mp h
-  obtain ⟨hW, -, hcnt, htr, -, -⟩ := Graph.comp_facts hG.1 hH.1 hH.2.2 hH.2.1.1
+  obtain ⟨hW, -, hcnt, htr, -, -⟩ := Graph.comp_facts hG.1 hH.1 hH.2.1.1
   obtain ⟨h1, h2, h3⟩ := mem_avail_iff.mp hav'
   simp only at ht h1 h2 h3
   rw [htr] at h3
@@ -448,7 +599,7 @@ theorem greach_comp {G H : Graph} (hG : ExecSC P G)
       obtain ⟨ih1, ih2⟩ := ih (mreach_iff.mp hr) hs.execSC_left
       have hstep := (MStep.comp hG (greach_iff.mp ih1) hs).gstep
       exact ⟨ih1.tail hstep, Graph.IsPrefixOf.trans ih2 hstep.prefix⟩
-  obtain ⟨-, -, -, htr, -, hmem⟩ := Graph.comp_facts hG.1 hHE.1 hHE.2.2 hHE.2.1.1
+  obtain ⟨-, -, -, htr, -, hmem⟩ := Graph.comp_facts hG.1 hHE.1 hHE.2.1.1
   refine ⟨key.1, key.2, Prod.ext (funext fun t => ?_) hmem⟩
   change St.mk (P.step t) ((G.comp H).trace t) = (St.mk (P.step t) (G.trace t)).appList _
   rw [htr, St.appList_mk]

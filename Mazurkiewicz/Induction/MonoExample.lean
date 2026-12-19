@@ -225,7 +225,7 @@ theorem fM_eq {G H : Graph} (hG : ExecSC rw G)
     (hH : GReach (rw.residual G.trace G.memOf) SC H) :
     fM (absM.α G) H = absM.α (G.comp H) := by
   have hHE := greach_iff.mp hH
-  obtain ⟨-, -, -, htr, -, hmem⟩ := Graph.comp_facts hG.1 hHE.1 hHE.2.2 hHE.2.1.1
+  obtain ⟨-, -, -, htr, -, hmem⟩ := Graph.comp_facts hG.1 hHE.1 hHE.2.1.1
   have htc := traceC_eq (residual_step G.trace G.memOf) hHE.1 hHE.2.1
   change (H.memOf 0, seenL (G.trace 1) || seenL (traceC H),
     badL (G.trace 1) || badL (traceC H) || (seenL (G.trace 1) && zeroL (traceC H))) =

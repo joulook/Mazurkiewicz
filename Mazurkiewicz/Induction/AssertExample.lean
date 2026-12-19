@@ -388,7 +388,7 @@ theorem absA_determines : absA.Determines (BadMark mk) {a | abadA a = true} := b
 theorem fA_eq {G H : Graph} (hG : ExecSC P G)
     (hH : GReach (P.residual G.trace G.memOf) SC H) : fA (absA.α G) H = absA.α (G.comp H) := by
   have hHE := greach_iff.mp hH
-  obtain ⟨-, -, -, htr, -, hmem⟩ := Graph.comp_facts hG.1 hHE.1 hHE.2.2 hHE.2.1.1
+  obtain ⟨-, -, -, htr, -, hmem⟩ := Graph.comp_facts hG.1 hHE.1 hHE.2.1.1
   have htc := traceC_eq (shape_residual G.trace G.memOf) hHE.1 hHE.2.1
   change (H.memOf 0, comb (rstate (G.trace 1)) (traceC H)) =
     ((G.comp H).memOf 0, rstate ((G.comp H).trace 1))

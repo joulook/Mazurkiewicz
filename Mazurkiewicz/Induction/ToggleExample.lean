@@ -157,7 +157,7 @@ theorem absA_determines : absA.Determines BadTg {a | abadA a = true} := by
 theorem fA_eq {G H : Graph} (hG : ExecSC tg G)
     (hH : GReach (tg.residual G.trace G.memOf) SC H) : fA (absA.α G) H = absA.α (G.comp H) := by
   have hHE := greach_iff.mp hH
-  obtain ⟨-, -, hcnt, -, -, hmem⟩ := Graph.comp_facts hG.1 hHE.1 hHE.2.2 hHE.2.1.1
+  obtain ⟨-, -, hcnt, -, -, hmem⟩ := Graph.comp_facts hG.1 hHE.1 hHE.2.1.1
   change ((G.cnt 0 % 2 + H.cnt 0) % 2, H.memOf 0) = ((G.comp H).cnt 0 % 2, (G.comp H).memOf 0)
   rw [hcnt, hmem, Nat.mod_add_mod]
 
