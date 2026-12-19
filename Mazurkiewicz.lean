@@ -49,6 +49,7 @@ import Mazurkiewicz.Induction.ForestNest
 import Mazurkiewicz.Induction.ForestEx
 import Mazurkiewicz.Induction.MP.Defs
 import Mazurkiewicz.Induction.MP.Steps
+import Mazurkiewicz.Induction.MP.StepsBase
 import Mazurkiewicz.Induction.MP.StepsModel
 import Mazurkiewicz.Induction.MP.Programs
 import Mazurkiewicz.Induction.MP.SeedComp
