@@ -14,10 +14,10 @@ How the text is read here.
 * The paper's `Q` is a finite set. `Certificate` allows any type of
   summaries; the paper's certificates are the instances with `[Finite Q]`.
   thm:soundness does not use finiteness.
-* `δ̂` is `Certificate.run`; the head of a term is its last symbol.
-* rem:readings: part (ii) (`F_max`, Park induction) is in
-  `Induction/Remarks.lean`; parts (i) (tree automata) and (iii) are not
-  formalised.
+* `δ̂` is `Certificate.run`; the head of the list is the root of the term, i.e. the last step.
+* rem:readings: part (i) (the certificate as a tree automaton) is in
+  `Induction/Readings.lean`; part (ii) (`F_max`, Park induction) is in
+  `Induction/Remarks.lean`; part (iii) is not formalised.
 -/
 
 namespace Trust
