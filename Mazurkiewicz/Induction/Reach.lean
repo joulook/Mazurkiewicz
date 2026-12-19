@@ -30,7 +30,8 @@ How the text is read here.
   and `stepF_iUnion` for a non-empty family; it fails for the empty family).
 * lem:finite-branching (ii) and cor:stabilisation speak of finite sets of
   graphs: `Set.Finite`.
-* prop:bounded-decidable is not formalised (plan, "not formalised").
+* prop:bounded-decidable: a restricted, executable form (plain programs under SC)
+  is in `Induction/Decide/Reach.lean`; the general statement is not formalised.
 -/
 
 namespace Trust
