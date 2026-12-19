@@ -363,6 +363,36 @@ set_option linter.hashCommand false
 #guard CheckE (encEnum Assert.mk exploreC) errP [false] (fun a => a) (fun _ _ => [])
   (fun _ _ => 0) (fun _ F => decide F.errs.Nonempty) 2 == (false, 1)
 
+/-- One thread: it reads the location `0` and fails if the read returned `1`.
+The memory is `0` everywhere, so the thread never fails. -/
+def okP : SProgram where
+  threads := [0]
+  threads_nodup := by decide
+  step := fun t u =>
+    if t = 0 then
+      if u = [] then some (.read 0) else if u = [some 1] then some .err else none
+    else none
+  mem := fun _ => 0
+  step_none := by
+    intro t ht
+    have : t ≠ 0 := by simpa using ht
+    simp [this]
+  stop := by
+    intro t u _
+    have h1 : u ++ [none] ≠ [] := by simp
+    have h2 : u ++ [none] ≠ [some 1] := by
+      intro h
+      have := congrArg List.getLast? h
+      simp at this
+    simp [h1, h2]
+
+-- `okP`, one element `false`, `K = 1`: the only triple is the full execution
+-- (the read alone, no error event), of size `K + 1 = 2`; its value `false` is
+-- in `B`, so `CheckE` accepts after one evaluation. This is one run of the
+-- checker (an evaluation), not an instance of the soundness theorem.
+#guard CheckE (encEnum Assert.mk exploreC) okP [false] (fun a => a) (fun _ _ => [])
+  (fun _ _ => 0) (fun _ F => decide F.errs.Nonempty) 1 == (true, 1)
+
 end Examples
 
 end Trust

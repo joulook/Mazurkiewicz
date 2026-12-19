@@ -232,11 +232,9 @@ theorem sOpStep_of_mstep {S : Finset Tid} {G G' : Graph} {t : Tid} (ht : t ∉ S
     exact ⟨.write x v, hact.trans hq, sconf_eq_update (htr _ (hst.trace ha)) (hst.memOf ha)⟩
 
 /-- prop:bisim (1), the error row: adding the error event of `t` is a transition. -/
-theorem sOpStep_of_err {E : EGraph} (hE : Q.ExecESC E) {t : Tid} (ht : t ∉ E.errs)
+theorem sOpStep_of_err {E : EGraph} {t : Tid} (ht : t ∉ E.errs)
     (herr : Q.step t (E.trace t) = some .err) :
     SOpStep Q t (sconf Q E) (sconf Q ⟨E.G, insert t E.errs⟩) := by
-  -- `hE` is not needed: the step is determined by `ht` and `herr`
-  have _ := hE
   refine ⟨.err, herr, sconf_eq_update (fun t' => ?_) rfl⟩
   by_cases htt : t' = t
   · subst htt
@@ -262,7 +260,7 @@ theorem exists_execESC_of_sOpStep {E : EGraph} (hE : Q.ExecESC E) {t : Tid} {c' 
   cases a with
   | err =>
     refine ⟨⟨G, insert t S⟩, execESC_iff_plain.mpr ⟨hP.1, fun t' ht' => ?_⟩,
-      (sOpStep_of_err hE hte ha').det h⟩
+      (sOpStep_of_err hte ha').det h⟩
     rcases Finset.mem_insert.mp ht' with rfl | ht'
     · exact ha
     · exact hP.2 t' ht'
@@ -322,7 +320,7 @@ theorem sOpReach_of_execESC {E : EGraph} (hE : Q.ExecESC E) : SOpReach Q (sconf 
       have herr : Q.step t (EGraph.trace ⟨E.G, S⟩ t) = some .err := by
         rw [EGraph.trace_of_not_mem ht]
         exact hP.2 t (hsub (Finset.mem_insert_self t S))
-      exact (ih ((Finset.subset_insert t S).trans hsub)).tail ⟨t, sOpStep_of_err hS ht herr⟩
+      exact (ih ((Finset.subset_insert t S).trans hsub)).tail ⟨t, sOpStep_of_err ht herr⟩
   exact key E.errs subset_rfl
 
 /-- cor:op (1), for simple programs: the configurations of the consistent
