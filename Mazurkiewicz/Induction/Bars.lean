@@ -310,6 +310,16 @@ theorem init_not_mem_barK {K : ℕ} (hK : 1 ≤ K) (μ : Loc → Val) : Graph.in
 
 theorem depthLe_barK (P' : Program) (K : ℕ) : DepthLe P' (barK K) K := fun _ _ h => h
 
+/-- rem:bar-tight: "The bars `B^K_b` [...] are closed under extension" (in
+`Reach_SC(Q_b)`; here in the reachable graphs of any program `P'`). The cut
+bars are `cutBar_extClosed`. -/
+theorem barK_extClosed (P' : Program) (K : ℕ) : BarExtClosed P' (barK K) := by
+  rintro H H' - - hH ⟨s, -, rfl⟩
+  have h1 : K + 1 ≤ (H'.events ∩ s).card + 1 := hH
+  have h2 : (H'.events ∩ s).card ≤ H'.events.card := Finset.card_le_card Finset.inter_subset_left
+  change K + 1 ≤ H'.events.card + 1
+  omega
+
 theorem boundary_barK (P' : Program) {K : ℕ} (hK : 1 ≤ K) :
     boundary P' (barK K) = {H | GReach P' SC H ∧ H.size = K + 1} := by
   ext H
