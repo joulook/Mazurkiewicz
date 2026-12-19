@@ -17,6 +17,7 @@ import Mazurkiewicz.Mixed.Proof.ExclUnique
 import Mazurkiewicz.Mixed.Proof.ExclCount
 import Mazurkiewicz.Mixed.Proof.P2PModel
 import Mazurkiewicz.Mixed.Proof.MixExec
+import Mazurkiewicz.Mixed.Proof.MboxExec
 
 /-! # Mixed: all proof modules, and the axioms of the main lemmas -/
 
@@ -191,3 +192,29 @@ open Mixed.Pf
 #print axioms mixX_extensible
 #print axioms mixX_exclExtensible
 #print axioms exploreMixEC_spec
+
+/-! ### Mailbox messages -/
+
+#print axioms Model.all
+#print axioms Graph.ConsAll.ext_recvB
+#print axioms Graph.ConsAll.restrict
+#print axioms Graph.ConsAll.addAt_src
+#print axioms Graph.Wf.addAt_src
+#print axioms mbox_ofMust_iff
+#print axioms consAll_ofMust_iff_comb
+#print axioms reachX_all_iff_mix
+#print axioms Graph.mbox_iff_acyclic
+#print axioms Graph.mbox_iff_mboxL
+#print axioms Graph.consAllB_iff
+#print axioms all_complete
+#print axioms all_optimality
+#print axioms all_wf
+#print axioms exploreAllC_spec
+#print axioms semAll_ncard_of_run
+#print axioms allX_extensible
+#print axioms allX_exclExtensible
+#print axioms allX_complete
+#print axioms allX_optimality
+#print axioms allX_wf
+#print axioms exploreAllEC_spec
+#print axioms semAllE_ncard_of_run
