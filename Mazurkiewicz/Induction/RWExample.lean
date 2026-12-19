@@ -69,10 +69,11 @@ restricted than the paper's.
   `RW.rw_six` says there are exactly six vectors. That there are exactly six
   graphs is not stated as a theorem here; it follows from `RW.rw_six_check`
   (the six enumerated entries have six different vectors) with the
-  completeness of the enumeration (`mem_layerC_abs`). The Claim, the determination by
-  `co` and `f_G`, the count `binom(n+m, n)`, `|F^N(∅)| = 2^N − 1` and the
-  non-stabilisation are not
-  here.
+  completeness of the enumeration (`mem_layerC_abs`). The Claim, the
+  determination by
+  `co` and `f_G`, the count `binom(n+m, n)` (which gives six for
+  `n = m = 2` as a theorem, `RW.rw_count 2 2`), `|F^N(∅)| = 2^N − 1` and the
+  non-stabilisation are in `Induction/RWCount.lean`.
 * ex:rw-cert: the paper discharges (C2) action by action: for `a = W` the step
   adds no read, no `rf` edge, and only `co` pairs ending in the new write,
   which no read reads from; for `a = R` the new read reads from `comax_x(G)`,

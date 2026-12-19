@@ -54,6 +54,8 @@ import Mazurkiewicz.Induction.Decide.Obligations
 import Mazurkiewicz.Induction.Remarks
 import Mazurkiewicz.Induction.Decide.Terms
 import Mazurkiewicz.Induction.RWExample
+import Mazurkiewicz.Induction.RWCount
+import Mazurkiewicz.Induction.RoundsExample
 import Mazurkiewicz.Induction.MP.Defs
 import Mazurkiewicz.Induction.MP.Steps
 import Mazurkiewicz.Induction.MP.StepsBase
