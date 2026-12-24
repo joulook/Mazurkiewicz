@@ -133,7 +133,7 @@ theorem term_psiEInv (hns : P.NoSendTo ν) (hos : P.OnlySends ν)
   have hX : ExecM Model.asyn (P.errEnc m ν ve) H := mreach_iff.mp hH.1
   have hEG := eg_of_wf ((Model.asyn : Model Q).wf _ hX.2)
   obtain ⟨h1, h2⟩ := psiEInv_exec hns hos hEG hX.1
-  have hinv := psiE_psiEInv hEG hX.1
+  have hinv := psiE_psiEInv hX.1
   have hc : (Model.asyn : Model Q).cons (H.psiEInv m ν ve) := by
     refine (psiE_cons_iff (m := m) (ν := ν) (ve := ve) h1).mp ?_
     rw [hinv]

@@ -78,7 +78,7 @@ theorem psiEInv_enum {P : Program Q} {L : List (Graph Q)} (hns : P.NoSendTo ν)
   · have hT := (psiE_bijOn_term (m := m) (ve := ve) hns hos).mapsTo hF
     refine List.mem_map.mpr ⟨_, (hL.2 _).mpr hT, ?_⟩
     have hX : ExecM Model.asyn P F := mreach_iff.mp hF.1
-    exact psiEInv_psiE hns (eg_of_wf ((Model.asyn : Model Q).wf _ hX.2)) hX.1
+    exact psiEInv_psiE hns hX.1
 
 /-- prop:must-enum, `Ψ` part, for the port's repaired explorer: run on `Q̂'`, decode with `Ψ⁻¹`;
 a run without exhaustion gives `Term(Q')` without repetition. -/

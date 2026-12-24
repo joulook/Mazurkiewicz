@@ -46,8 +46,10 @@ graphs and programs of the Must port. The terminal executions are in `MP/ErrSend
   (`Graph.EG`, def:graph) that are executions of the program (`Program.Exec`). This is
   `psiE_bijOn_exec`. The consistent-execution theorem `psiE_bijOn_execM` is an additional
   restriction, not a second reading.
-* `Ψ` is a function on all `Graph Q` values; the theorems about it assume `G.EG`. That
-  hypothesis is needed: a graph with both `⟨t, 0, error⟩` and `⟨t, 0, S_m(ν, v_e)⟩` and empty
+* `Ψ` is a function on all `Graph Q` values; the theorems about it assume `G.EG`, except
+  the inverse identities `psiEInv_psiE` and `psiE_psiEInv`. For the structural and
+  consistency results the hypothesis is needed:
+  a graph with both `⟨t, 0, error⟩` and `⟨t, 0, S_m(ν, v_e)⟩` and empty
   `rf`, `nd` violates index uniqueness, but its image is a well-formed one-event graph, so
   `psiE_cons_iff` (and `wf_mapLabG_iff`) fail for it.
 * `cons_asyn` is `Model.asyn.cons` (`= Graph.Wf`, `Model.asyn_cons_iff`); only the model `asyn`
@@ -512,10 +514,9 @@ theorem psiEInv_exec (hns : P.NoSendTo ν) (hos : P.OnlySends ν) (hH : H.EG)
   obtain ⟨l', hl', hel⟩ := Option.map_eq_some_iff.mp hl
   rw [hl', ← hel, decLab_encLab (fun h => hns _ _ m ve (h ▸ hl'))]
 
-set_option linter.unusedVariables false in
-/-- `Ψ⁻¹ ∘ Ψ` is the identity on the executions of `P`. (`hG` is part of the design's
-statement; the proof does not use it.) -/
-theorem psiEInv_psiE (hns : P.NoSendTo ν) (hG : G.EG) (hE : P.Exec G) :
+omit [Membership Val Q] in
+/-- `Ψ⁻¹ ∘ Ψ` is the identity on the executions of `P`. -/
+theorem psiEInv_psiE (hns : P.NoSendTo ν) (hE : P.Exec G) :
     (G.psiE m ν ve).psiEInv m ν ve = G := by
   apply Graph.ext
   · change (G.events.image (Ev.mapLab (encLab m ν ve))).image (Ev.mapLab (decLab m ν ve)) =
@@ -529,10 +530,9 @@ theorem psiEInv_psiE (hns : P.NoSendTo ν) (hG : G.EG) (hE : P.Exec G) :
   · rfl
   · rfl
 
-set_option linter.unusedVariables false in
-/-- `Ψ ∘ Ψ⁻¹` is the identity on the executions of `Q̂'`. (`hH` is part of the design's
-statement; the proof does not use it.) -/
-theorem psiE_psiEInv (hH : H.EG) (hE : (P.errEnc m ν ve).Exec H) :
+omit [Membership Val Q] in
+/-- `Ψ ∘ Ψ⁻¹` is the identity on the executions of `Q̂'`. -/
+theorem psiE_psiEInv (hE : (P.errEnc m ν ve).Exec H) :
     (H.psiEInv m ν ve).psiE m ν ve = H := by
   apply Graph.ext
   · change (H.events.image (Ev.mapLab (decLab m ν ve))).image (Ev.mapLab (encLab m ν ve)) =
@@ -556,8 +556,8 @@ theorem psiE_bijOn_exec (hns : P.NoSendTo ν) (hos : P.OnlySends ν) :
       {H | H.EG ∧ (P.errEnc m ν ve).Exec H} := by
   refine ⟨fun G hG => ⟨psiE_eg hG.1, psiE_exec hG.1 hG.2⟩, fun G hG G' hG' h => ?_,
     fun H hH => ?_⟩
-  · rw [← psiEInv_psiE hns hG.1 hG.2, h, psiEInv_psiE hns hG'.1 hG'.2]
-  · exact ⟨_, psiEInv_exec hns hos hH.1 hH.2, psiE_psiEInv hH.1 hH.2⟩
+  · rw [← psiEInv_psiE hns hG.2, h, psiEInv_psiE hns hG'.2]
+  · exact ⟨_, psiEInv_exec hns hos hH.1 hH.2, psiE_psiEInv hH.2⟩
 
 /-- The restriction of `Ψ` to the consistent executions: `Exec_asyn(Q') → Exec_asyn(Q̂')`. -/
 theorem psiE_bijOn_execM (hns : P.NoSendTo ν) (hos : P.OnlySends ν) :
@@ -567,9 +567,9 @@ theorem psiE_bijOn_execM (hns : P.NoSendTo ν) (hos : P.OnlySends ν) :
     fun _ h => eg_of_wf ((Model.asyn : Model Q).wf _ h)
   refine ⟨fun G hG => ⟨psiE_exec (eg _ hG.2) hG.1, (psiE_cons_iff (eg _ hG.2)).mpr hG.2⟩,
     fun G hG G' hG' h => ?_, fun H hH => ?_⟩
-  · rw [← psiEInv_psiE hns (eg _ hG.2) hG.1, h, psiEInv_psiE hns (eg _ hG'.2) hG'.1]
+  · rw [← psiEInv_psiE hns hG.1, h, psiEInv_psiE hns hG'.1]
   · obtain ⟨h1, h2⟩ := psiEInv_exec hns hos (eg _ hH.2) hH.1
-    have hinv := psiE_psiEInv (eg _ hH.2) hH.1
+    have hinv := psiE_psiEInv hH.1
     refine ⟨_, ⟨h2, (psiE_cons_iff (m := m) (ν := ν) (ve := ve) h1).mp ?_⟩, hinv⟩
     rw [hinv]
     exact hH.2
