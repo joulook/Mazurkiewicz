@@ -18,6 +18,12 @@ import Mazurkiewicz.Mixed.Proof.ExclCount
 import Mazurkiewicz.Mixed.Proof.P2PModel
 import Mazurkiewicz.Mixed.Proof.MixExec
 import Mazurkiewicz.Mixed.Proof.MboxExec
+import Mazurkiewicz.Mixed.Proof.SchedSearch
+import Mazurkiewicz.Mixed.Proof.SchedExec
+import Mazurkiewicz.Mixed.Proof.SchedMbox
+import Mazurkiewicz.Mixed.Proof.SchedExcl
+import Mazurkiewicz.Mixed.Proof.SchedCounter
+import Mazurkiewicz.Mixed.Proof.SchedHist
 
 /-! # Mixed: all proof modules, and the axioms of the main lemmas -/
 
@@ -218,3 +224,96 @@ open Mixed.Pf
 #print axioms allX_wf
 #print axioms exploreAllEC_spec
 #print axioms semAllE_ncard_of_run
+
+/-! ### Every scheduler -/
+
+#print axioms sched_nextBy
+#print axioms schedE_withMates
+#print axioms schedE_nextE
+#print axioms schedE_nextByE
+#print axioms Sched.sound
+#print axioms Sched.reported_mem_semE
+#print axioms Sched.optimality
+#print axioms Sched.eq_of_abs_eq
+#print axioms Sched.reach_finite
+#print axioms Sched.wf
+#print axioms Sched.searchR
+#print axioms Sched.reported_mem_sem
+#print axioms Sched.complete
+#print axioms Sched.reported_iff_sem
+#print axioms Sched.reported_eq
+#print axioms succB_specR
+#print axioms exploreSched_sound
+#print axioms exploreSched_not_exhausted
+#print axioms exploreSched_search_of_not_exhausted
+#print axioms exploreSched_spec_of_not_exhausted
+#print axioms exploreSched_spec
+#print axioms tieP2PC_eq
+#print axioms usableP2PB_iff
+#print axioms nextP2PC_eq
+#print axioms succP2PC_spec
+#print axioms exploreP2PC_spec
+#print axioms exploreP2PC_spec_of_not_exhausted
+#print axioms exploreSchedSC_spec_of_not_exhausted
+#print axioms exploreSchedP2P_spec_of_not_exhausted
+#print axioms exploreSchedMix_spec_of_not_exhausted
+#print axioms reachN_congr
+#print axioms reachN_p2p_iff_sc
+#print axioms reachN_mix_iff_sc
+#print axioms reachN_mix_iff_p2p
+#print axioms reachN_mix_iff_fifo
+#print axioms exploreSchedAll_spec_of_not_exhausted
+#print axioms reachN_all_iff_mix
+#print axioms nextBy_congr
+#print axioms reachN_congr_nextBy
+#print axioms reachN_p2p_iff_sc_sendRecv
+#print axioms sendRecv_run
+#print axioms sendRecv_p2p_reaches_recv
+
+/-! ### Every scheduler with the mate rule -/
+
+#print axioms next_of_mate
+#print axioms isWrite_of_next_of_mate
+#print axioms revisit_mate_eqN
+#print axioms StepN.pairOrd_pendOrd
+#print axioms ReachN.invE_pairOrd_pendOrd
+#print axioms ReachN.pairOrd_pendOrd
+#print axioms pendingN
+#print axioms pair_order_betweenN
+#print axioms mate_protect_revSN
+#print axioms mate_protect_revWN
+#print axioms base_excl_coreN
+#print axioms base_pair_exclN
+#print axioms base_mate_exclN
+#print axioms jPresN
+#print axioms deferConsN
+#print axioms SchedE.complete
+#print axioms matePlaced_of_addLikeN
+#print axioms ReachN.exists_stepN
+#print axioms reaches_full_of_placedN
+#print axioms reaches_fullN
+#print axioms blocked_of_fruitlessN
+#print axioms collision_of_blockedN
+
+/-! ### Explorers with exclusive accesses, the mate rule, run-dependent schedulers -/
+
+#print axioms sched_nextRot
+#print axioms nextRotC_eq
+#print axioms withMatesC_eq
+#print axioms exploreSchedE_spec_of_not_exhausted
+#print axioms exploreSchedE_spec
+#print axioms exploreSchedSCX_spec_of_not_exhausted
+#print axioms exploreSchedMixX_spec_of_not_exhausted
+#print axioms exploreSchedAllX_spec_of_not_exhausted
+#print axioms lockSysX_completeN
+#print axioms ExclWitness.XW4_rot_run
+#print axioms ExclWitness.XW4_rot_incomplete
+#print axioms nextOfH_eq
+#print axioms SchedH.sched
+#print axioms RunH.stepSeqN
+#print axioms ReachN.runH
+#print axioms RunH.reachN
+#print axioms SchedH.sound
+#print axioms SchedH.reported_mem_semE
+#print axioms SchedH.optimality
+#print axioms SchedH.complete

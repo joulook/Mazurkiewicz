@@ -18,6 +18,10 @@ prospective pair `(q, e)` of `X` is a prospective pair of `c` (`XProg.Mate.of_pr
 `q` is not in `G_p` (`base_mate_excl`, which uses only `c`, `X` and `G_p`); so `q` is listed in
 `A`; by `PendOrd` of `c`, nothing is listed after `q`, so `q` reads the `co`-last write of `X`;
 only then the write clause gives the consistency of `Y`.
+
+The argument uses the scheduler only through the mate rule, so it holds for every scheduler with
+the mate rule: `jPresN`, `deferConsN`, `SchedE.complete`; `jPresE`, `deferConsE` are their
+instances.
 -/
 
 namespace Mixed.Pf
@@ -205,13 +209,20 @@ theorem stepE_iff_stepN {c c' : Config Q} : StepE M tie P c c' ↔ StepN M tie (
     | revS h1 h2 h3 h4 => exact .revS h1 h2 h3 h4
     | revW h1 h2 h3 h4 h5 => exact .revW h1 h2 h3 h4 h5
 
+/-- The invariant `GoodE` is preserved by the steps of the search for every scheduler with the
+mate rule. -/
+theorem jPresN {next : Graph Q → Option (Ev Q)} (hσ : SchedE M P next) :
+    JPres M tie P.toProgram next (GoodE P) :=
+  fun _ _ ha hJ hs => hs.pairOrd_pendOrd hσ ha hJ.1 hJ.2
+
 theorem jPresE : JPres M tie P.toProgram (M.nextE P) (GoodE P) :=
   fun _ _ ha hJ hs => (stepE_iff_stepN.mpr hs).pairOrd_pendOrd ha hJ.1 hJ.2
 
-/-- **The deferral targets of `nextE` are consistent.** See the module documentation for the
-order of construction. -/
-theorem deferConsE (hT : TieQ9E M tie) (hM : ExtensibleE P M) :
-    DeferCons M tie P.toProgram (M.nextE P) (GoodE P) := by
+/-- **The deferral targets of a scheduler with the mate rule are consistent.** See the module
+documentation for the order of construction (there for `nextE`). -/
+theorem deferConsN {next : Graph Q → Option (Ev Q)} (hσ : SchedE M P next) (hT : TieQ9E M tie)
+    (hM : ExtensibleE P M) :
+    DeferCons M tie P.toProgram next (GoodE P) := by
   intro c₀ c Gt X Y r₀ p₀ e A hx hI hn heGp hes hY
   have hXr := maxCompletion_replay hI.mc
   have hGpw : (prefixExt c₀.G Gt p₀).Wf := hx.gp_right.wf
@@ -225,14 +236,15 @@ theorem deferConsE (hT : TieQ9E M tie) (hM : ExtensibleE P M) :
     have hcw := hI.inv.wf
     have hXw := hI.pfx.wf'
     have hcX := hI.pfx.pre
-    have hne := (schedSel_nextE.nextEv_of_next hn).1
+    have hne := (hσ.schedSel.nextEv_of_next hn).1
     have hmc : P.Mate c.G q e := hq.of_prefix hcw hXw hcX hne
     have hqc : q ∈ c.G.events := hmc.1
     -- the read of the pair is not in `G_p`
     have hqA : q ∈ A := by
       rcases hI.mem_X.mp hq.1 with h | h
-      · exact (base_mate_excl hx.dom.next
-          (fun h' => hx.cons_kind.elim (fun h'' => h'.not_isRecv h'') (fun h'' => h''.not_isWrite h'))
+      · exact (base_mate_exclN hσ hx.dom.next
+          (fun h' => hx.cons_kind.elim (fun h'' => h'.not_isRecv h'')
+            (fun h'' => h''.not_isWrite h'))
           hx.dom.inv.wf hx.dom.inv.exec hx.dom.pfx.wf' hx.dom.pfx.exec' hx.dom.pfx.pre hcw hI.base
           hXw (hI.gp_pfx hT hx).pre hcX h hmc hes heGp).elim
       · exact h
@@ -285,6 +297,12 @@ theorem deferConsE (hT : TieQ9E M tie) (hM : ExtensibleE P M) :
         have h4 : c.pos w₀ < c.pos q := hb.2.2
         omega
 
+/-- **The deferral targets of `nextE` are consistent.** See the module documentation for the
+order of construction. -/
+theorem deferConsE (hT : TieQ9E M tie) (hM : ExtensibleE P M) :
+    DeferCons M tie P.toProgram (M.nextE P) (GoodE P) :=
+  deferConsN (schedE_nextE M P) hT hM
+
 /-! ### The scheduler interface -/
 
 section Sched
@@ -336,6 +354,22 @@ theorem completeE (hT : TieQ9E M tie) {n : ℕ} (hb : P.Bounded n) (hM : Extensi
   rw [h3]
   exact nextE_eq_none_iff.mpr hf
 
+/-- **Completeness for every scheduler with the mate rule**: for a bounded program and a model
+with the write clauses, every graph of the semantics is the graph of a reached configuration
+without next event. -/
+theorem SchedE.complete {next : Graph Q → Option (Ev Q)} (hσ : SchedE M P next)
+    (hT : TieQ9E M tie) {n : ℕ} (hb : P.Bounded n) (hM : ExtensibleE P M) {G : Graph Q}
+    (hG : M.SemE P.toProgram G) : ∃ c, ReachN M tie next c ∧ c.G = G ∧ next c.G = none := by
+  obtain ⟨-, hE, hc, hf⟩ := hG
+  have hgood : GoodE P (Config.init : Config Q) :=
+    ReachN.pairOrd_pendOrd (tie := tie) hσ ReflTransGen.refl
+  obtain ⟨S, c', -, h2, h3⟩ := prodSeq_existsN hσ.schedSel (jPresN hσ) (deferConsN hσ hT hM) hT
+    hb hf _ Config.init rfl Config.InvE.init hgood
+    (Pfx.of_isPrefixOf hc hE (Graph.empty_isPrefixOf G))
+  refine ⟨c', h2.reachN .refl, h3, ?_⟩
+  rw [h3]
+  exact (hσ.none_iff G).mpr hf
+
 end Mixed.Pf
 
 #print axioms Mixed.Pf.base_mate_excl
@@ -343,3 +377,4 @@ end Mixed.Pf
 #print axioms Mixed.Pf.replay_consE
 #print axioms Mixed.Pf.deferConsE
 #print axioms Mixed.Pf.completeE
+#print axioms Mixed.Pf.SchedE.complete

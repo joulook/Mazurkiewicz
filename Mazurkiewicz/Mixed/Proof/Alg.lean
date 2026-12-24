@@ -171,10 +171,10 @@ def ValidPos (G : Graph Q) (x : Loc) : MSrc Q → Prop
 
 `NrAddN`, `StepN`, `ReachN` are `NrAddE`, `StepE`, `ReachE` with the scheduler `next` as a
 parameter: `StepE` is `StepN` for `nextE`, and `StepX M` is `StepN` for `M.toX` and `M.nextP`.
-`SchedSel` is the selection part of a scheduler contract: `next` picks a usable event, has none
-iff the graph is full, and picks a write satisfying `pend` (the writes that must go first) when
-there is one and otherwise the first usable event. It assumes no reachability, completeness or
-uniqueness. -/
+`SchedSel` is the selection part of a scheduler contract: `next` picks an available event, has
+none iff the graph is full, and picks a write satisfying `pend` (the writes that must go first)
+when there is one. No order among the threads is assumed. It assumes no reachability,
+completeness or uniqueness. -/
 
 /-- `NrAdd` for the scheduler `next`. -/
 def NrAddN (M : ModelX Q) (next : Graph Q → Option (Ev Q)) (G : Graph Q) (e : Ev Q)
